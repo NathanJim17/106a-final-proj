@@ -56,6 +56,15 @@ class MujocoBridge(Node):
         mujoco.mj_forward(self.model, self.data) # Forward pass to initialize the simulation state
 
         # Publish the joint states to ROS
-        self.joint_pub = self.create_publisher(JointState, "/joint_states", 10)
+        self.joint_publisher = self.create_publisher(JointState, "joint_states", 10)
         self.create_timer(0.01, self.publish_joint_states)
         self.get_logger().info(f"Loaded {scene}")
+
+    def publish_joint_states(self):
+        msg = JointState()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.names = JOINTS 
+        with self.lock:
+            msg.position = [float(self.data.qpos[i]) for i in self.qpos_idx]
+        self.joint_publisher.publish(msg)
+            
