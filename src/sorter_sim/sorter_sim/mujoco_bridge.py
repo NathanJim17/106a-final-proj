@@ -63,8 +63,36 @@ class MujocoBridge(Node):
     def publish_joint_states(self):
         msg = JointState()
         msg.header.stamp = self.get_clock().now().to_msg()
-        msg.names = JOINTS 
+        msg.name = JOINTS 
         with self.lock:
             msg.position = [float(self.data.qpos[i]) for i in self.qpos_idx]
         self.joint_publisher.publish(msg)
             
+    def run(self):
+        """Step the physics in real time and run it in the viewer."""
+        with mujoco.viewer.launch_passive(self.model, self.data) as viewer:
+            while viewer.is_running() and rclpy.ok():
+                start = time.time()
+                with self.lock:
+                    mujoco.mj_step(self.model, self.data) # Advance the simulation by one timestep
+                viewer.sync()
+                elapsed = time.time() - start
+                time.sleep(max(0.0, self.model.opt.timestep - elapsed))
+
+def main():
+    rclpy.init()
+    node = MujocoBridge()
+    # ROS callbacks (the publish timer) run in a background thread;
+    # the main thread runs the simulation and viewer.
+    threading.Thread(target=rclpy.spin, args=(node,), daemon=True).start() # Run ROS callbacks in a background thread
+    try:
+        node.run() 
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()
