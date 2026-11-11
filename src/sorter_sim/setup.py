@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'mujoco_bridge = sorter_sim.mujoco_bridge:main',
         ],
     },
 )
