@@ -11,9 +11,15 @@ import time
 
 import mujoco
 import mujoco.viewer 
+import numpy as np
+
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import JointState
+from rclpy.action import ActionServer, CancelResponse, GoalResponse
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from control_msgs.action import FollowJointTrajectory
 
 # UR Joint Names
 JOINTS = [
@@ -55,10 +61,24 @@ class MujocoBridge(Node):
         self.data.ctrl[self.act_idx] = HOME
         mujoco.mj_forward(self.model, self.data) # Forward pass to initialize the simulation state
 
-        # Publish the joint states to ROS
+        # Callbacks in this group may run at the same time (With a MultiThreadedExecutor)
+        self.callback_group = ReentrantCallbackGroup() # Includes the joint state timer and trajectory action server
+
+        # Publish the joint states to ROS at 100 Hz
         self.joint_publisher = self.create_publisher(JointState, "joint_states", 10)
-        self.create_timer(0.01, self.publish_joint_states)
+        self.create_timer(0.01, self.publish_joint_states, callback_group=self.callback_group)
         self.get_logger().info(f"Loaded {scene}")
+
+        # Create an action server for following joint trajectories w/ same name so MoveIt can't tell the difference
+        self.trajectory_server = ActionServer(
+            self, 
+            FollowJointTrajectory,
+            "scaled_joint_trajectory_controller/follow_joint_trajectory", # Same action name as the real controller
+            execute_callback=self.execute_trajectory,
+            goal_callback=self.on_goal,
+            cancel_callback=lambda goal_handle: CancelResponse.ACCEPT,
+            callback_group=self.callback_group
+        )
 
     def publish_joint_states(self):
         msg = JointState()
