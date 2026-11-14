@@ -95,7 +95,47 @@ class MujocoBridge(Node):
             self.get_logger().error(f"Rejected Trajectory - Unsupported joint names or empty trajectory: {traj.joint_names}")
             return GoalResponse.REJECT
         return GoalResponse.ACCEPT
-            
+
+    def execute_trajectory(self, goal_handle):
+        """Play the trajectory into the motors in real time."""
+        traj = goal_handle.request.trajectory
+        # The goal may list joints in a different order so we reorder to match JOINTS
+        order = [traj.joint_names.index(joint) for joint in JOINTS] # Map each joint in JOINTS to its index in the trajectory
+        times = [p.time_from_start.sec + p.time_from_start.nanosec * 1e-9 for p in traj.points]
+        targets = [[p.positions[i] for i in order] for p in traj.points]
+
+        # Start from the current joint positions unless the trajectory already starts at t = 0
+        if times[0] > 0.0:
+            with self.lock:
+                now = [float(self.data.qpos[i]) for i in self.qpos_idx]
+            times.insert(0, 0.0)
+            targets.insert(0, now)
+        targets = np.array(targets) # shape: (num_points, 6)
+        self.get_logger().info(f"Executing trajectory with {len(times)} points over {times[-1]:.2f} seconds")
+
+        result = FollowJointTrajectory.Result()
+        start = time.time() 
+        while (t := time.time() - start) < times[-1]:
+            # Stop the trajectory if the goal has been canceled
+            if goal_handle.is_cancel_requested:
+                with self.lock:
+                    self.data.ctrl[self.act_idx] = self.data.qpos[self.qpos_idx]
+                goal_handle.canceled()
+                return result 
+
+            # Linearly interpolate between the two points around time t, joint by joint
+            command = [np.interp(t, times, targets[:, i]) for i in range(len(JOINTS))]
+            with self.lock:
+                self.data.ctrl[self.act_idx] = command
+            time.sleep(0.01)
+
+        with self.lock:
+            self.data.ctrl[self.act_idx] = targets[-1] 
+            goal_handle.succeed()
+            result.error_code = FollowJointTrajectory.Result.SUCCESSFUL
+            return result
+
+
     def run(self):
         """Step the physics in real time and run it in the viewer."""
         with mujoco.viewer.launch_passive(self.model, self.data) as viewer:
