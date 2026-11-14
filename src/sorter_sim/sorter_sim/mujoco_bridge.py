@@ -87,6 +87,14 @@ class MujocoBridge(Node):
         with self.lock:
             msg.position = [float(self.data.qpos[i]) for i in self.qpos_idx]
         self.joint_publisher.publish(msg)
+
+    def on_goal(self, goal):
+        """Accept a trajectory only if it moves exactly our six arm joints."""
+        traj = goal.trajectory
+        if sorted(traj.joint_names) != sorted(JOINTS) or not traj.points:
+            self.get_logger().error(f"Rejected Trajectory - Unsupported joint names or empty trajectory: {traj.joint_names}")
+            return GoalResponse.REJECT
+        return GoalResponse.ACCEPT
             
     def run(self):
         """Step the physics in real time and run it in the viewer."""
