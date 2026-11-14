@@ -135,7 +135,6 @@ class MujocoBridge(Node):
             result.error_code = FollowJointTrajectory.Result.SUCCESSFUL
             return result
 
-
     def run(self):
         """Step the physics in real time and run it in the viewer."""
         with mujoco.viewer.launch_passive(self.model, self.data) as viewer:
@@ -143,21 +142,27 @@ class MujocoBridge(Node):
                 start = time.time()
                 with self.lock:
                     mujoco.mj_step(self.model, self.data) # Advance the simulation by one timestep
-                viewer.sync()
+                    viewer.sync()
                 elapsed = time.time() - start
                 time.sleep(max(0.0, self.model.opt.timestep - elapsed))
 
 def main():
+    # Several threads, so a long trajectory can be executed while the simulation runs and wont block joint state timer  
+    #     Main thread         run(): mj_step + viewer.sync, under the lock
+    #     Executor thread     executor.spin(): waits for events, hands callbacks to the pool
+    #     Pool threads        publish_joint_states every 10 ms      ┐ can run at the same time
+    #                         execute_trajectory (seconds long)     ┘ (reentrant group)
     rclpy.init()
     node = MujocoBridge()
-    # ROS callbacks (the publish timer) run in a background thread;
-    # the main thread runs the simulation and viewer.
-    threading.Thread(target=rclpy.spin, args=(node,), daemon=True).start() # Run ROS callbacks in a background thread
+    executor = MultiThreadedExecutor() # Use multiple threads to handle ROS callbacks concurrently
+    executor.add_node(node) 
+    threading.Thread(target=executor.spin, daemon=True).start() 
     try:
         node.run() 
     except KeyboardInterrupt:
         pass
     finally:
+        executor.shutdown() # Stop the executor thread
         node.destroy_node()
         rclpy.try_shutdown()
 
