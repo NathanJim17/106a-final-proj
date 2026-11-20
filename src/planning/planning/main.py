@@ -24,8 +24,9 @@ TAPE_SETTLE_SEC = 1.0  # wait this long after getting back to the start pose bef
 
 # How far below wrist_3_link the fingertips are. Measure this on your gripper!
 # The IK targets are for wrist_3_link, so add this to where you want the fingertips to be.
+LEAD_DISTANCE = 0.25
 GRIPPER_LENGTH = 0.15
-PRE_GRASP_CLEARANCE = 0.05  # how far above the cube the fingertips start
+HOVER_HEIGHT = 0.15
 TABLE_CLEARANCE = 0.01  # never bring the fingertips (or the held cube) closer than this to the table
 
 class UR7e_CubeGrasp(Node):
@@ -34,7 +35,7 @@ class UR7e_CubeGrasp(Node):
 
         self.cube_pub = self.create_subscription(PointStamped, '/cube_pose', self.cube_callback, 1)
         self.cube_height_sub = self.create_subscription(Float32, '/cube_height', self.cube_height_callback, 1)
-        self.tape_sub = self.create_subscription(PointStamped, '/tape_pose', self.tape_callback, 1)
+        # self.tape_sub = self.create_subscription(PointStamped, '/tape_pose', self.tape_callback, 1)
         self.joint_state_sub = self.create_subscription(JointState, '/joint_states', self.joint_state_callback, 1)
 
         self.exec_ac = ActionClient(
@@ -82,7 +83,7 @@ class UR7e_CubeGrasp(Node):
 
         self.cube_pose = cube_pose
         # /cube_pose is the middle of the cube, and /cube_height is how tall it is
-        x, y, z = cube_pose.point.x, cube_pose.point.y, cube_pose.point.z
+        x, y, z = cube_pose.point.x + LEAD_DISTANCE, cube_pose.point.y, cube_pose.point.z
         h = self.cube_height
         self.get_logger().info(f'Cube at ({x:.3f}, {y:.3f}, {z:.3f}), {h * 100:.1f} cm tall')
 
@@ -98,7 +99,7 @@ class UR7e_CubeGrasp(Node):
         The fingertips should start PRE_GRASP_CLEARANCE above the top of the cube.
         Remember the IK target is wrist_3_link, which is GRIPPER_LENGTH above the fingertips.
         '''
-        pre_grasp_joint_states = self.ik_planner.compute_ik(self.joint_state, x, y, z + h/2 + GRIPPER_LENGTH + PRE_GRASP_CLEARANCE)
+        pre_grasp_joint_states = self.ik_planner.compute_ik(self.joint_state, x, y, z + h/2 + GRIPPER_LENGTH + HOVER_HEIGHT)
         self.job_queue.append(pre_grasp_joint_states)
 
         # 2) Move to Grasp Position (lower the gripper to the cube)
@@ -107,6 +108,9 @@ class UR7e_CubeGrasp(Node):
         than TABLE_CLEARANCE to the table. Save how far above the bottom of the cube the
         fingertips are in self.grasp_height, you'll need it to put the cube down.
         '''
+
+        self.execute_jobs()
+        return
         self.grasp_height = z - h/2 + TABLE_CLEARANCE + GRIPPER_LENGTH
         grasp_joint_states = self.ik_planner.compute_ik(self.joint_state, x, y, self.grasp_height)
         self.job_queue.append(grasp_joint_states)
@@ -122,46 +126,6 @@ class UR7e_CubeGrasp(Node):
 
         # 6) Look for the tape. plan_place() gets called once we have a fresh /tape_pose
         self.job_queue.append('find_tape')
-
-        self.execute_jobs()
-
-    def tape_callback(self, tape_pose):
-        if not self.waiting_for_tape:
-            return
-        # ignore anything from before the arm settled at the start pose
-        if Time.from_msg(tape_pose.header.stamp) < self.tape_wait_until:
-            return
-        self.waiting_for_tape = False
-        self.plan_place(tape_pose)
-
-    def plan_place(self, tape_pose):
-        x, y = tape_pose.point.x, tape_pose.point.y
-        self.get_logger().info(f'Tape at ({x:.3f}, {y:.3f}, {tape_pose.point.z:.3f})')
-
-        # -----------------------------------------------------------
-        # TODO: Add the jobs to put the cube down on the tape and come back.
-        # The tape is flat on the table, so tape_pose.point.z is the height of the table
-        # there. The fingertips are self.grasp_height above the bottom of the cube, so to
-        # set the cube down, put them that far above the tape, plus TABLE_CLEARANCE so the
-        # cube doesn't get pushed into the table.
-        # -----------------------------------------------------------
-
-        # 1) Move above the tape (so the bottom of the cube clears the table)
-        pre_place_joint_states = self.ik_planner.compute_ik(self.joint_state, x, y, self.grasp_height + GRIPPER_LENGTH + PRE_GRASP_CLEARANCE)
-        self.job_queue.append(pre_place_joint_states)
-
-        # 2) Lower the cube down onto the tape
-        place_joint_states = self.ik_planner.compute_ik(self.joint_state, x, y, self.grasp_height)
-        self.job_queue.append(place_joint_states)       
-
-        # 3) Open the gripper
-        self.job_queue.append('toggle_grip')
-
-        # 4) Move back up
-        self.job_queue.append(pre_place_joint_states)
-
-        # 5) Go back to the start pose
-        self.job_queue.append(self.start_joints)
 
         self.execute_jobs()
 
