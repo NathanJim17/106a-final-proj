@@ -55,6 +55,7 @@ class UR7e_CubeGrasp(Node):
         self.joint_state = None
         self.start_joints = None  # where you free drove the robot to, recorded on startup
         self.target_cube_state = None
+        self.waiting_for_cube = False
 
         self.waiting_for_tape = False
         self.tape_wait_until = None
@@ -128,6 +129,7 @@ class UR7e_CubeGrasp(Node):
         fingertips are in self.grasp_height, you'll need it to put the cube down.
         '''
 
+        self.job_queue.append('wait_for_cube')
         self.execute_jobs()
         return
         self.grasp_height = z - h/2 + TABLE_CLEARANCE + GRIPPER_LENGTH
