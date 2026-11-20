@@ -34,10 +34,10 @@ class RealSensePCSubscriber(Node):
 
         # Part 5: HSV range for the blue tape (in OpenCV, hue goes from 0 to 179).
         # Use `ros2 run perception hsv_tuner` to find good values for your tape.
-        self.tape_h_min = int(self.declare_parameter('tape_h_min', 100).value)
-        self.tape_h_max = int(self.declare_parameter('tape_h_max', 130).value)
-        self.tape_s_min = int(self.declare_parameter('tape_s_min', 120).value)
-        self.tape_v_min = int(self.declare_parameter('tape_v_min', 100).value)
+        self.tape_h_min = int(self.declare_parameter('tape_h_min', 24).value)
+        self.tape_h_max = int(self.declare_parameter('tape_h_max', 150).value)
+        self.tape_s_min = int(self.declare_parameter('tape_s_min', 0).value)
+        self.tape_v_min = int(self.declare_parameter('tape_v_min', 200).value)
         self.tape_min_points = int(self.declare_parameter('tape_min_points', 30).value)
         self.add_on_set_parameters_callback(self._on_parameter_update)
 
@@ -191,11 +191,11 @@ class RealSensePCSubscriber(Node):
         tape_pose = PointStamped()
         tape_pose.header.stamp = self.get_clock().now().to_msg()
         tape_pose.header.frame_id = 'base_link'
-        tape_pose.point.x = float(np.mean(tape_points[:, 0]))
-        tape_pose.point.y = float(np.mean(tape_points[:, 1]))
-        tape_pose.point.z = float(np.mean(tape_points[:, 2]))
+        tape_pose.point.x = float(np.median(tape_points[:, 0]))
+        tape_pose.point.y = float(np.median(tape_points[:, 1]))
+        tape_pose.point.z = float(np.median(tape_points[:, 2]))
 
-        self.tape_pose_pub.publish(tape_pose)
+        self.cube_pose_pub.publish(tape_pose)
 
     def publish_filter_planes(self, header):
         marker_array = MarkerArray()
