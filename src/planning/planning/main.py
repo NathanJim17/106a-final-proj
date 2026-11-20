@@ -20,12 +20,13 @@ import numpy as np
 
 from planning.ik import IKPlanner
 
-TAPE_SETTLE_SEC = 1.0  # wait thros2 run planning mainis long after getting back to the start pose before trusting /tape_pose
+TAPE_SETTLE_SEC = 0.5  # wait thros2 run planning mainis long after getting back to the start pose before trusting /tape_pose
 
 # How far below wrist_3_link the fingertips are. Measure this on your gripper!
 # The IK targets are for wrist_3_link, so add this to where you want the fingertips to be.
 LEAD_DISTANCE = 0.25
 GRIPPER_LENGTH = 0.15
+CUBE_PICK_THRESHOLD = 0.1
 HOVER_HEIGHT = 0.15
 CAMERA_OFFSET = 0.132
 TABLE_CLEARANCE = 0.01  # never bring the fingertips (or the held cube) closer than this to the table
@@ -53,10 +54,11 @@ class UR7e_CubeGrasp(Node):
         self.current_plan = None
         self.joint_state = None
         self.start_joints = None  # where you free drove the robot to, recorded on startup
+        self.target_cube_state = None
 
         self.waiting_for_tape = False
         self.tape_wait_until = None
-        self.create_timer(3.0, self._check_tape_wait)
+        self.create_timer(3.0, self._check_cube_wait)
 
         self.ik_planner = IKPlanner()
 
@@ -75,6 +77,7 @@ class UR7e_CubeGrasp(Node):
         self.cube_height = msg.data
 
     def cube_callback(self, cube_pose):
+
         if self.cube_pose is not None:
             return
 
@@ -83,6 +86,13 @@ class UR7e_CubeGrasp(Node):
             return
 
         self.cube_pose = cube_pose
+        if self.waiting_for_cube:
+            if self.target_cube_state is not None and np.linalg.norm(cube_pose - self.target_cube_state) > CUBE_PICK_THRESHOLD:
+                return
+
+            self.plan_pick_up()
+            return
+
         # /cube_pose is the middle of the cube, and /cube_height is how tall it is
         x, y, z = cube_pose.point.x + LEAD_DISTANCE, cube_pose.point.y - CAMERA_OFFSET, cube_pose.point.z
         h = self.cube_height
@@ -102,6 +112,14 @@ class UR7e_CubeGrasp(Node):
         '''
         pre_grasp_joint_states = self.ik_planner.compute_ik(self.joint_state, x, y, z + h/2 + GRIPPER_LENGTH + HOVER_HEIGHT)
         self.job_queue.append(pre_grasp_joint_states)
+
+        self.target_cube_state = (x, y + CAMERA_OFFSET, z)
+        self.grasp_joint_states = self.ik_planner.compute_ik(
+            self.joint_state,
+            self.target_cube_state[0],
+            self.target_cube_state[1],
+            self.target_cube_state[2] + h/2 + GRIPPER_LENGTH
+        )
 
         # 2) Move to Grasp Position (lower the gripper to the cube)
         '''
@@ -130,6 +148,16 @@ class UR7e_CubeGrasp(Node):
 
         self.execute_jobs()
 
+    def plan_pick_up(self):
+        self.job_queue.append(self.grasp_joint_states)
+
+        self.job_queue.append('toggle_grip')
+
+        self.execute_jobs()
+
+        self.waiting_for_cube = False
+
+
     def execute_jobs(self):
         if not self.job_queue:
             self.get_logger().info("All jobs completed.")
@@ -149,6 +177,9 @@ class UR7e_CubeGrasp(Node):
             self.get_logger().info("Planned to position")
 
             self._execute_joint_trajectory(traj.joint_trajectory)
+        elif next_job == 'wait_for_cube':
+            self.waiting_for_cube = True
+            self.cube_wait_until = self.get_clock().now() + Duration(seconds=TAPE_SETTLE_SEC)
         elif next_job == 'toggle_grip':
             self.get_logger().info("Toggling gripper")
             self._toggle_gripper()
@@ -161,9 +192,9 @@ class UR7e_CubeGrasp(Node):
             self.get_logger().error("Unknown job type.")
             self.execute_jobs()  # Proceed to next job
 
-    def _check_tape_wait(self):
-        if self.waiting_for_tape and self.get_clock().now() - self.tape_wait_until > Duration(seconds=4.0):
-            self.get_logger().warn('Still no tape. Check /tape_points in RViz and your HSV thresholds')
+    def _check_cube_wait(self):
+        if self.waiting_for_cube and self.get_clock().now() - self.cube_wait_until > Duration(seconds=4.0):
+            self.get_logger().warn('Still no cube. Check /tape_points in RViz and your HSV thresholds')
 
     def _switch_to_trajectory_controller(self):
         if not self.switch_cli.wait_for_service(timeout_sec=5.0):
