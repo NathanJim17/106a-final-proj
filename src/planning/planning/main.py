@@ -20,13 +20,14 @@ import numpy as np
 
 from planning.ik import IKPlanner
 
-TAPE_SETTLE_SEC = 1.0  # wait this long after getting back to the start pose before trusting /tape_pose
+TAPE_SETTLE_SEC = 1.0  # wait thros2 run planning mainis long after getting back to the start pose before trusting /tape_pose
 
 # How far below wrist_3_link the fingertips are. Measure this on your gripper!
 # The IK targets are for wrist_3_link, so add this to where you want the fingertips to be.
 LEAD_DISTANCE = 0.25
 GRIPPER_LENGTH = 0.15
 HOVER_HEIGHT = 0.15
+CAMERA_OFFSET = 0.132
 TABLE_CLEARANCE = 0.01  # never bring the fingertips (or the held cube) closer than this to the table
 
 class UR7e_CubeGrasp(Node):
@@ -83,7 +84,7 @@ class UR7e_CubeGrasp(Node):
 
         self.cube_pose = cube_pose
         # /cube_pose is the middle of the cube, and /cube_height is how tall it is
-        x, y, z = cube_pose.point.x + LEAD_DISTANCE, cube_pose.point.y, cube_pose.point.z
+        x, y, z = cube_pose.point.x + LEAD_DISTANCE, cube_pose.point.y - CAMERA_OFFSET, cube_pose.point.z
         h = self.cube_height
         self.get_logger().info(f'Cube at ({x:.3f}, {y:.3f}, {z:.3f}), {h * 100:.1f} cm tall')
 

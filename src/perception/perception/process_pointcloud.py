@@ -152,7 +152,7 @@ class RealSensePCSubscriber(Node):
         cube_pose.point.y = float(cube_y)
         cube_pose.point.z = float(cube_z)
 
-        self.cube_pose_pub.publish(cube_pose)
+        # self.cube_pose_pub.publish(cube_pose)
 
     def point_colors_hsv(self, msg):
         # The RealSense packs each point's color into one float field called 'rgb'.
