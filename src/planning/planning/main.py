@@ -88,9 +88,12 @@ class UR7e_CubeGrasp(Node):
 
         self.cube_pose = cube_pose
         if self.waiting_for_cube:
-            if self.target_cube_state is not None and np.linalg.norm(cube_pose - self.target_cube_state) > CUBE_PICK_THRESHOLD:
+            distance = np.linalg.norm(cube_pose - self.target_cube_state)
+            if self.target_cube_state is not None and distance > CUBE_PICK_THRESHOLD:
+                self.get_logger().info(f"Cube not in the right place: {distance} away ({self.target_cube_state} vs {cube_pose})")
                 return
 
+            self.get_logger().info("WE GOOD")
             self.plan_pick_up()
             return
 
@@ -115,6 +118,7 @@ class UR7e_CubeGrasp(Node):
         self.job_queue.append(pre_grasp_joint_states)
 
         self.target_cube_state = (x, y + CAMERA_OFFSET, z)
+        self.get_logger().info(f"target cube state: {self.target_cube_state}")
         self.grasp_joint_states = self.ik_planner.compute_ik(
             self.joint_state,
             self.target_cube_state[0],
@@ -151,6 +155,7 @@ class UR7e_CubeGrasp(Node):
         self.execute_jobs()
 
     def plan_pick_up(self):
+        self.get_logger().info("PICKING UP CUBE")
         self.job_queue.append(self.grasp_joint_states)
 
         self.job_queue.append('toggle_grip')
@@ -196,7 +201,8 @@ class UR7e_CubeGrasp(Node):
 
     def _check_cube_wait(self):
         if self.waiting_for_cube and self.get_clock().now() - self.cube_wait_until > Duration(seconds=4.0):
-            self.get_logger().warn('Still no cube. Check /tape_points in RViz and your HSV thresholds')
+            pass
+            # self.get_logger().warn('Still no cube. Check /tape_points in RViz and your HSV thresholds')
 
     def _switch_to_trajectory_controller(self):
         if not self.switch_cli.wait_for_service(timeout_sec=5.0):
