@@ -34,10 +34,10 @@ class RealSensePCSubscriber(Node):
 
         # Part 5: HSV range for the blue tape (in OpenCV, hue goes from 0 to 179).
         # Use `ros2 run perception hsv_tuner` to find good values for your tape.
-        self.tape_h_min = int(self.declare_parameter('tape_h_min', 24).value)
-        self.tape_h_max = int(self.declare_parameter('tape_h_max', 150).value)
-        self.tape_s_min = int(self.declare_parameter('tape_s_min', 0).value)
-        self.tape_v_min = int(self.declare_parameter('tape_v_min', 200).value)
+        self.tape_h_min = int(self.declare_parameter('tape_h_min', 0).value)
+        self.tape_h_max = int(self.declare_parameter('tape_h_max', 180).value)
+        self.tape_s_min = int(self.declare_parameter('tape_s_min', 153).value)
+        self.tape_v_min = int(self.declare_parameter('tape_v_min', 134).value)
         self.tape_min_points = int(self.declare_parameter('tape_min_points', 30).value)
         self.add_on_set_parameters_callback(self._on_parameter_update)
 
