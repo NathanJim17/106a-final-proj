@@ -1,17 +1,33 @@
 # MoveIt collision objects that mirror the MuJoCo scene (sorter_scene.xml).
-# frame "base" = MuJoCo's world frame (base_link rotated 180 deg about z).
+# frame "base" = MuJoCo's world frame (base_link rotated 180 deg about z),
+# so these numbers copy straight from the MuJoCo XML.
 # Sizes are FULL lengths (MuJoCo's `size` is half-lengths, so double them).
 
 frame_id: base
 
 world_obstacles:
-  - id: floor
+  # Table top at z = -0.18 (estimate; measure in lab)
+  - id: table
     size: [3.0, 3.0, 0.02]
-    center: [0.0, 0.0, -0.011]
+    center: [0.0, 0.0, -0.191]
+
+  # Riser under the robot base (top kept 1 cm below the base so the base doesn't "collide")
+  - id: riser
+    size: [0.2, 0.2, 0.17]
+    center: [0.0, 0.0, -0.095]
 
   - id: belt
     size: [1.5, 0.4, 0.1]
-    center: [0.0, 0.5, 0.05]
+    center: [0.0, -0.6, -0.13]
+
+  # Lab obstacles (from planning/config/obstacles.yaml, converted from base_link)
+  - id: wall
+    size: [2.0, 0.5, 3.0]
+    center: [0.0, 1.0, 0.5]
+
+  - id: computer
+    size: [0.35, 0.25, 1.0]
+    center: [-0.10, -1.0, 0.02]
 
 attached_obstacles:
   # Real lab gripper (from planning/config/obstacles.yaml)
