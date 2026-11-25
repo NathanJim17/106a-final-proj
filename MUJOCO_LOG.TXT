@@ -1,0 +1,16 @@
+WARNING Fri Nov 13 16:57:56 2026: Attach conflict when attaching 'gripper' to 'sorter_scene', policy is 'warning'
+impratio: parent has 1 (default), child has 10, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
+WARNING Fri Nov 13 20:26:35 2026: Attach conflict when attaching 'gripper' to 'sorter_scene', policy is 'warning'
+impratio: parent has 1 (default), child has 10, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
+WARNING Tue Nov 24 17:53:21 2026: Attach conflict when attaching 'gripper' to 'sorter_scene', policy is 'warning'
+impratio: parent has 1 (default), child has 10, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
+WARNING Tue Nov 24 18:01:11 2026: Attach conflict when attaching 'gripper' to 'sorter_scene', policy is 'warning'
+impratio: parent has 1 (default), child has 10, keeping parent value
+cone: parent has 0 (default), child has 1, keeping parent value
+
