@@ -17,8 +17,8 @@ def generate_launch_description():
     robot_description = ParameterValue(
         Command([
             FindExecutable(name="xacro"), " ",
-            PathJoinSubstitution([FindPackageShare("ur_description"), "urdf", "ur7e.urdf.xacro"]),
-            "ur_type:=ur7e name:=ur", 
+            PathJoinSubstitution([FindPackageShare("ur_description"), "urdf", "ur.urdf.xacro"]),
+            " ur_type:=ur7e name:=ur", 
         ]),
         value_type=str,
     )
