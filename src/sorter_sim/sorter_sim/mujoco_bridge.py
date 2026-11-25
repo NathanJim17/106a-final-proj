@@ -7,7 +7,7 @@
 """MuJoCo <-> ROS 2 bridge: runs the simulation and publishes the arm's joint states."""
 import os
 import threading
-import time 
+import time
 
 import mujoco
 import mujoco.viewer 
@@ -87,6 +87,25 @@ class MujocoBridge(Node):
             cancel_callback=lambda goal_handle: CancelResponse.ACCEPT,
             callback_group=self.callback_group
         )
+
+        # Gripper: same service as the lab's real gripper (/toggle_gripper, std_srvs/Trigger)
+        self.gripper_act = self.model.actuator(GRIPPER_ACTUATOR).id
+        self.gripper_closed = False
+        self.data.ctrl[self.gripper_act] = GRIPPER_OPEN
+        self.create_service(Trigger, "toggle_gripper", self.toggle_gripper, callback_group=self.callback_group)
+        
+
+    def toggle_gripper(self, request, response):
+        """Open the gripper if it's closed, close it if it's open."""
+        with self.lock:
+            self.gripper_closed = not self.gripper_closed
+            self.data.ctrl[self.gripper_act] = GRIPPER_CLOSED if self.gripper_closed else GRIPPER_OPEN
+        time.sleep(GRIPPER_SETTLE_SEC)  # answer once the fingers have finished moving
+        state = "closed" if self.gripper_closed else "opened"
+        self.get_logger().info(f"Gripper {state}")
+        response.success = True
+        response.message = f"Gripper {state}"
+        return response
 
     def publish_joint_states(self):
         msg = JointState()
