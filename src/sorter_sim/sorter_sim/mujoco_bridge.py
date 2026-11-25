@@ -31,8 +31,8 @@ JOINTS = [
     "wrist_3_joint",
 ]
 
-# Starting Pose (Radians): Arm up and bent w/ gripper pointing down (1.5708 = pi/2)
-HOME = [-1.5708, -1.5708, 1.5708, -1.5708, -1.5708, 0.0]
+# Starting Pose (Radians): the lab tuck pose (from lab 3 validate_trajectory.py), gripper down, camera facing out
+HOME = [4.7296, -1.8401, -1.4291, -1.4021, 1.5817, -3.1329]
 DEFAULT_SCENE = os.path.expanduser(
     "~/ros2_ws/src/sorter_sim/models/universal_robots_ur5e/sorter_scene.xml")
 
