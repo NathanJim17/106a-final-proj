@@ -20,6 +20,7 @@ from rclpy.action import ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from control_msgs.action import FollowJointTrajectory
+from std_srvs.srv import Trigger
 
 # UR Joint Names
 JOINTS = [
@@ -33,6 +34,13 @@ JOINTS = [
 
 # Starting Pose (Radians): the lab tuck pose (from lab 3 validate_trajectory.py), gripper down, camera facing out
 HOME = [4.7296, -1.8401, -1.4291, -1.4021, 1.5817, -3.1329]
+
+# Gripper: the 2F-85's single actuator takes 0 (fully open) to 255 (fully closed)
+GRIPPER_ACTUATOR = "gripper_fingers_actuator"
+GRIPPER_OPEN = 0.0
+GRIPPER_CLOSED = 255.0
+GRIPPER_SETTLE_SEC = 1.0  # how long the fingers take to finish moving
+
 DEFAULT_SCENE = os.path.expanduser(
     "~/ros2_ws/src/sorter_sim/models/universal_robots_ur5e/sorter_scene.xml")
 
