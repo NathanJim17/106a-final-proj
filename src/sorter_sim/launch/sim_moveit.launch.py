@@ -49,10 +49,20 @@ def generate_launch_description():
         }.items(),
     )
 
+    # Adds the floor, belt and gripper boxes to MoveIt's planning scene
+    obstacles_node = Node(
+        package="planning",
+        executable="planning_scene_obstacles",
+        parameters=[{"obstacles_config": os.path.join(
+            get_package_share_directory("sorter_sim"), "config", "sim_obstacles.yaml")}],
+        output="screen",
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument("launch_rviz", default_value="true",
                               description="Open RViz with the MoveIt MotionPlanning panel"),
         mujoco_bridge_node,
         robot_state_publisher_node,
         moveit,
+        obstacles_node,
     ])

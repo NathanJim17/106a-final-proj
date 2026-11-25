@@ -14,8 +14,16 @@ world_obstacles:
     center: [0.0, 0.5, 0.05]
 
 attached_obstacles:
+  # Real lab gripper (from planning/config/obstacles.yaml)
   - id: gripper
-    link_name: tool0
-    size: [0.09, 0.09, 0.16]
-    center: [0.0, 0.0, 0.08]
-    touch_links: [tool0, flange, wrist_3_link, wrist_2_link]
+    link_name: wrist_3_link
+    size: [0.065, 0.065, 0.17]
+    center: [0.0, 0.0, 0.1]
+    touch_links: [wrist_3_link, wrist_2_link, wrist_1_link, tool0]
+
+  # RealSense camera mount on the wrist
+  - id: camera_mount
+    link_name: wrist_3_link
+    size: [0.10, 0.08, 0.06]
+    center: [0.025, 0.10, 0.0]
+    touch_links: [wrist_3_link, wrist_2_link, wrist_1_link, tool0]
