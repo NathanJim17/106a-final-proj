@@ -1,6 +1,6 @@
 from setuptools import find_packages, setup
 import os
-from glob import glob
+from glob import glob 
 
 package_name = 'sorter_sim'
 
@@ -12,7 +12,8 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-    glob('launch/*.launch.py')
+        (os.path.join('share', package_name, 'launch'), 
+        glob('launch/*.launch.py')), 
     ],
     install_requires=['setuptools'],
     zip_safe=True,
