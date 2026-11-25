@@ -6,15 +6,20 @@
 frame_id: base
 
 world_obstacles:
-  # Table top at z = -0.18 (estimate; measure in lab)
+  # Lab table: top ~18 cm below the base, 0.61 m wide, near edge 0.30 m in front (base_link y 0.30..0.91)
   - id: table
-    size: [3.0, 3.0, 0.02]
-    center: [0.0, 0.0, -0.191]
+    size: [4.0, 0.61, 0.04]
+    center: [0.0, -0.605, -0.20]
 
-  # Riser under the robot base (top kept 1 cm below the base so the base doesn't "collide")
-  - id: riser
-    size: [0.2, 0.2, 0.17]
-    center: [0.0, 0.0, -0.095]
+  # The robot's own stand (ASSUMED 30 x 30 cm); top kept 1 cm below the base so the base doesn't "collide"
+  - id: stand
+    size: [0.3, 0.3, 0.92]
+    center: [0.0, 0.0, -0.47]
+
+  # Lab floor (ASSUMED 0.93 m below the base)
+  - id: floor
+    size: [4.0, 4.0, 0.02]
+    center: [0.0, 0.0, -0.94]
 
   - id: belt
     size: [1.5, 0.4, 0.1]
