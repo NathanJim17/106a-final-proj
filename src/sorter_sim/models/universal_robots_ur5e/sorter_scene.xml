@@ -37,14 +37,12 @@
          here that is y = -0.30 to -0.91. 4 cm thick, top at z = -0.18. -->
     <geom name="table" type="box" pos="0 -0.605 -0.20" size="2.0 0.305 0.02" rgba="0.55 0.45 0.33 1"/>
 
-    <!-- Work area in front of the lab tuck pose (base_link y = +0.6, so y = -0.6 here).
-         Stand-in for the TurtleBot path: 1.5 m long along x, 0.4 m wide, 10 cm tall, top at z = -0.08 -->
-    <geom name="belt" type="box" pos="0 -0.6 -0.13" size="0.75 0.2 0.05" rgba="0.15 0.15 0.15 1"/>
-
-    <!-- Blocks: 4 cm cubes on the belt's upstream end. Green = good, red = bad -->
-    <body name="block_0" pos="-0.6 -0.55 -0.059"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
-    <body name="block_1" pos="-0.4 -0.65 -0.059"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.85 0.2 0.2 1"/></body>
-    <body name="block_2" pos="-0.2 -0.6 -0.059"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
+    <!-- Blocks: 4 cm cubes on the table in front of the lab tuck pose (base_link y = +0.6,
+         so y = -0.6 here). Green = good, red = bad. The TurtleBot that will carry them
+         comes with bridge part 3. -->
+    <body name="block_0" pos="-0.4 -0.55 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
+    <body name="block_1" pos="-0.2 -0.65 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.85 0.2 0.2 1"/></body>
+    <body name="block_2" pos="0.0 -0.6 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
 
     <!-- Lab obstacles from planning/config/obstacles.yaml (base_link values, converted) -->
     <!-- Wall behind the robot: base_link center (0, -1.0, 0.5), size 2.0 x 0.5 x 3.0 -->
@@ -52,8 +50,8 @@
     <!-- Computer: base_link center (0.10, 1.0, 0.02), size 0.35 x 0.25 x 1.0 -->
     <geom name="computer" type="box" pos="-0.10 -1.0 0.02" size="0.175 0.125 0.5" rgba="0.3 0.3 0.35 1"/>
 
-    <!-- Overhead camera, 1 m above the belt, looking straight down (the real camera is on the
-         wrist; a wrist camera comes with bridge part 4) -->
-    <camera name="overhead" pos="0 -0.6 1.0" xyaxes="1 0 0 0 1 0" fovy="60"/>
+    <!-- Overhead camera, about 1 m above the table, looking straight down (the real camera is on
+         the wrist; a wrist camera comes with bridge part 4) -->
+    <camera name="overhead" pos="0 -0.6 0.9" xyaxes="1 0 0 0 1 0" fovy="60"/>
   </worldbody>
 </mujoco>
