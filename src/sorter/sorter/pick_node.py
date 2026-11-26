@@ -1,0 +1,74 @@
+"""Stop-and-pick: wait for a block on /cube_pose, pick it up, drop it in the bin, repeat."""
+import threading
+import time
+
+import numpy as np
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.callback_groups import ReentrantCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from control_msgs.action import FollowJointTrajectory
+from geometry_msgs.msg import PointStamped, Pose
+from moveit_msgs.msg import Constraints, JointConstraint
+from moveit_msgs.srv import GetCartesianPath, GetMotionPlan, GetPositionIK
+from sensor_msgs.msg import JointState
+from std_srvs.srv import Trigger
+
+JOINTS = ["shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint",
+          "wrist_1_joint", "wrist_2_joint", "wrist_3_joint"]
+TUCK = [4.7296, -1.8401, -1.4291, -1.4021, 1.5817, -3.1329]  # lab tuck pose
+GROUP = "ur_manipulator"   # MoveIt's name for the arm's six joints
+TOOL_LINK = "wrist_3_link"  # the link we place: the flange, z-axis pointing out of the tool
+DOWN = (0.0, 1.0, 0.0, 0.0)  # quaternion (x, y, z, w): tool pointing straight down
+
+class PickNode(Node):
+    def __init__(self):
+        super().__init__("pick_node")
+        # Geometry (sim defaults; override for the lab gripper with --ros-args -p name:=value)
+        self.fingertip_length = self.declare_parameter("fingertip_length", 0.16).value  # flange -> fingertips
+        self.block_size = self.declare_parameter("block_size", 0.04).value
+        self.grasp_depth = self.declare_parameter("grasp_depth", 0.03).value  # fingertips this far below the block top
+        self.hover = self.declare_parameter("hover", 0.10).value  # pre-grasp height above the block top
+        self.drop_point = self.declare_parameter("drop_point", [-0.45, 0.55, -0.05]).value  # fingertips, base_link
+
+        self.callback_group = ReentrantCallbackGroup()
+        self.joint_state = None
+        self.cube_readings = [] # recent /cube_pose points, newest last
+        
+        self.create_subscription(PointStamped, "cube_pose", self.cube_callback, 10, callback_group=self.callback_group)
+        self.create_subscription(JointState, "joint_states", self.joint_state_callback, 10, callback_group=self.callback_group)
+
+        self.ik_client = self.create_client(GetPositionIK, "compute_ik", callback_group=self.callback_group)
+        self.plan_client = self.create_client(GetMotionPlan, "plan_kinematic_path", callback_group=self.callback_group)
+        self.line_client = self.create_client(GetCartesianPath, "compute_cartesian_path", callback_group=self.callback_group)
+        self.gripper_client = self.create_client(Trigger, "gripper_toggle", callback_group=self.callback_group)
+        self.arm_client = ActionClient(self, FollowJointTrajectory, "scaled_joint_trajectory_controller/follow_joint_trajectory", callback_group=self.callback_group)
+
+        self.gripper_closed = False # Gripper state 
+
+    def on_joint_state(self, msg):
+        self.joint_state = msg
+
+    def on_cube_pose(self, msg):
+        self.cube_readings.append(np.array([msg.point.x, msg.point.y, msg.point.z]))
+        self.cube_readings = self.cube_readings[-5:]
+
+    def wait_for(self, future, timeout=30.0):
+        """Block this thread until a service/action future finishes (the executor runs it elsewhere)."""
+        start = time.time()
+        while not future.done():
+            if time.time() - start > timeout:
+                return None
+            time.sleep(0.01)
+        return future.result()
+
+    def wait_for_block(self, tolerance=0.005):
+        """Wait until the last 5 block readings agree within `tolerance`, then return their average."""
+        self.cube_readings = []  # ignore anything seen while the arm was moving
+        self.get_logger().info("Waiting for a block...")
+        while rclpy.ok():
+            r = list(self.cube_readings)
+            if len(r) == 5 and np.ptp(np.array(r), axis=0).max() < tolerance:
+                return np.mean(r, axis=0)
+            time.sleep(0.05)
