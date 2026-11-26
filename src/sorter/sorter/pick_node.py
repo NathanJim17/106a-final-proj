@@ -72,3 +72,24 @@ class PickNode(Node):
             if len(r) == 5 and np.ptp(np.array(r), axis=0).max() < tolerance:
                 return np.mean(r, axis=0)
             time.sleep(0.05)
+
+    def ik(self, x, y, z):
+        """Joint angles that put the flange at (x, y, z) in base_link, pointing down. None if unreachable."""
+        req = GetPositionIK.Request()
+        req.ik_request.group_name = GROUP
+        req.ik_request.ik_link_name = TOOL_LINK
+        req.ik_request.avoid_collisions = True
+        req.ik_request.robot_state.joint_state = self.joint_state  # start the search from where we are
+        req.ik_request.robot_state.is_diff = True  # keep the attached gripper box in the collision check
+        req.ik_request.pose_stamped.header.frame_id = "base_link"
+
+        p = req.ik_request.pose_stamped.pose
+        p.position.x, p.position.y, p.position.z = float(x), float(y), float(z)
+        p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w = DOWN
+        
+        res = self.wait_for(self.ik_client.call_async(req))
+        if res is None or res.error_code.val != res.error_code.SUCCESS:
+            return None
+        
+        named = dict(zip(res.solution.joint_state.name, res.solution.joint_state.position))
+        return [named[j] for j in JOINTS]
