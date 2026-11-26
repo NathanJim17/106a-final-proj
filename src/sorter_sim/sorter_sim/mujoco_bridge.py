@@ -103,6 +103,25 @@ class MujocoBridge(Node):
         self.cube_pose_publisher = self.create_publisher(PointStamped, "cube_pose", 10)
         self.create_timer(0.1, self.publish_cube_pose, callback_group=self.callback_group)  # 10 Hz
 
+    def publish_cube_pose(self):
+        """Publish the top-face center of the block on the table nearest the robot, in base_link."""
+        with self.lock:
+            centers = [self.data.xpos[b].copy() for b in self.block_ids]
+        half = float(self.model.geom_size[self.model.body_geomadr[self.block_ids[0]]][2])
+        # Only blocks resting on the table: not held by the gripper, not dropped elsewhere
+        on_table = [c for c in centers if abs(c[2] - (self.table_top_z + half)) < 0.01]
+        if not on_table:
+            return
+        target = min(on_table, key=lambda c: np.hypot(c[0], c[1]))
+        msg = PointStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = "base_link"
+        # MuJoCo world = UR "base" frame = base_link turned 180 deg about z: flip x and y
+        msg.point.x = float(-target[0])
+        msg.point.y = float(-target[1])
+        msg.point.z = float(target[2] + half)  # top face, like the camera sees it
+        self.cube_pose_publisher.publish(msg)
+
 
     def toggle_gripper(self, request, response):
         """Open the gripper if it's closed, close it if it's open."""
