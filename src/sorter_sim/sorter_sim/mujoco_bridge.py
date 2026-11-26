@@ -21,6 +21,7 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from control_msgs.action import FollowJointTrajectory
 from std_srvs.srv import Trigger
+from geometry_msgs.msg import PointStamped
 
 # UR Joint Names
 JOINTS = [
@@ -93,7 +94,15 @@ class MujocoBridge(Node):
         self.gripper_closed = False
         self.data.ctrl[self.gripper_act] = GRIPPER_OPEN
         self.create_service(Trigger, "toggle_gripper", self.toggle_gripper, callback_group=self.callback_group)
-        
+
+        # Ground-truth "perception": the sim knows where every block is, so it publishes the
+        # pick target on /cube_pose, the same topic and type as the real perception node
+        self.block_ids = [i for i in range(self.model.nbody) if self.model.body(i).name.startswith("block_")]
+        table = self.model.geom("table")
+        self.table_top_z = float(table.pos[2] + table.size[2])
+        self.cube_pose_publisher = self.create_publisher(PointStamped, "cube_pose", 10)
+        self.create_timer(0.1, self.publish_cube_pose, callback_group=self.callback_group)  # 10 Hz
+
 
     def toggle_gripper(self, request, response):
         """Open the gripper if it's closed, close it if it's open."""
