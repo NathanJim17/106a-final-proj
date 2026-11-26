@@ -21,6 +21,11 @@ world_obstacles:
     size: [4.0, 4.0, 0.02]
     center: [0.0, 0.0, -0.94]
 
+  # Bin for picked blocks (MoveIt keeps the arm out of it; we drop from above)
+  - id: bin
+    size: [0.2, 0.2, 0.08]
+    center: [0.45, -0.55, -0.14]
+
   # Lab obstacles (from planning/config/obstacles.yaml, converted from base_link)
   - id: wall
     size: [2.0, 0.5, 3.0]
@@ -31,11 +36,11 @@ world_obstacles:
     center: [-0.10, -1.0, 0.02]
 
 attached_obstacles:
-  # Real lab gripper (from planning/config/obstacles.yaml)
+  # Sim gripper (Robotiq 2F-85, open): 15 cm wide, flange to fingertips 16 cm
   - id: gripper
     link_name: wrist_3_link
-    size: [0.065, 0.065, 0.17]
-    center: [0.0, 0.0, 0.1]
+    size: [0.15, 0.15, 0.16]
+    center: [0.0, 0.0, 0.08]
     touch_links: [wrist_3_link, wrist_2_link, wrist_1_link, tool0]
 
   # RealSense camera mount on the wrist
