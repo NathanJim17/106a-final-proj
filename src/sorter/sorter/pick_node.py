@@ -191,3 +191,41 @@ class PickNode(Node):
                 self.get_logger().error(f"Failed to {name}")
                 return False
         return True
+
+    def run(self):
+        """Main loop: tuck, wait for a block, pick it, drop it, repeat."""
+        while self.joint_state is None and rclpy.ok():
+            time.sleep(0.1)
+        for client in (self.ik_client, self.plan_client, self.line_client, self.gripper_client):
+            client.wait_for_service()
+        self.get_logger().info("Ready")
+        while rclpy.ok():
+            if not self.go_tuck():
+                self.get_logger().error("Could not reach the tuck pose; retrying")
+                time.sleep(1.0)
+                continue
+            top = self.wait_for_block()
+            if top is None:
+                break
+            self.get_logger().info(f"Block at ({top[0]:.3f}, {top[1]:.3f}, {top[2]:.3f})")
+            if self.pick_and_drop(top):
+                self.get_logger().info("Block dropped in the bin")
+
+def main():
+    rclpy.init()
+    node = PickNode()
+    executor = MultiThreadedExecutor()
+    executor.add_node(node)
+    threading.Thread(target=executor.spin, daemon=True).start()
+    try:
+        node.run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        executor.shutdown()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()
