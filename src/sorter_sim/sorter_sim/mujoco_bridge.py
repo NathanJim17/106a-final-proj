@@ -42,6 +42,10 @@ GRIPPER_OPEN = 0.0
 GRIPPER_CLOSED = 255.0
 GRIPPER_SETTLE_SEC = 1.0  # how long the fingers take to finish moving
 
+# A trajectory counts as finished once every arm joint moves slower than this (rad/s)
+SETTLED_SPEED = 0.02
+SETTLE_TIMEOUT_SEC = 2.0  # give up waiting to settle after this much sim time
+
 DEFAULT_SCENE = os.path.expanduser(
     "~/ros2_ws/src/sorter_sim/models/universal_robots_ur5e/sorter_scene.xml")
 
@@ -63,6 +67,7 @@ class MujocoBridge(Node):
 
         # Where each joint's angle lives and which motor drives it
         self.qpos_idx = [self.model.joint(j).qposadr[0] for j in JOINTS]
+        self.qvel_idx = [self.model.joint(j).dofadr[0] for j in JOINTS]  # where each joint's speed lives in data.qvel
         self.act_idx = [self.model.actuator(j.replace("_joint", "")).id for j in JOINTS]
 
         # Start at the home pose and tell motors to hold it
@@ -123,12 +128,23 @@ class MujocoBridge(Node):
         self.cube_pose_publisher.publish(msg)
 
 
+    def sim_time(self):
+        """Seconds of simulated time so far (MuJoCo's clock, not the wall clock)."""
+        with self.lock:
+            return float(self.data.time)
+
+    def wait_sim(self, seconds):
+        """Sleep until `seconds` of SIMULATED time have passed."""
+        start = self.sim_time()
+        while self.sim_time() - start < seconds:
+            time.sleep(0.005)
+
     def toggle_gripper(self, request, response):
         """Open the gripper if it's closed, close it if it's open."""
         with self.lock:
             self.gripper_closed = not self.gripper_closed
             self.data.ctrl[self.gripper_act] = GRIPPER_CLOSED if self.gripper_closed else GRIPPER_OPEN
-        time.sleep(GRIPPER_SETTLE_SEC)  # answer once the fingers have finished moving
+        self.wait_sim(GRIPPER_SETTLE_SEC)  # answer once the fingers have finished moving (sim time)
         state = "closed" if self.gripper_closed else "opened"
         self.get_logger().info(f"Gripper {state}")
         response.success = True
