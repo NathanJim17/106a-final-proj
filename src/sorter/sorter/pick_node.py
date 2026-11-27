@@ -113,3 +113,22 @@ class PickNode(Node):
         if res is None or res.motion_plan_response.error_code.val != 1:
             return None
         return res.motion_plan_response.trajectory.joint_trajectory
+
+    def line_to(self, x, y, z):
+        """A straight-line trajectory for the flange to (x, y, z), pointing down. None if blocked."""
+        req = GetCartesianPath.Request()
+        req.header.frame_id = "base_link"
+        req.group_name = GROUP
+        req.link_name = TOOL_LINK
+        req.start_state.joint_state = self.joint_state
+        req.start_state.is_diff = True
+        target = Pose()
+        target.position.x, target.position.y, target.position.z = float(x), float(y), float(z)
+        target.orientation.x, target.orientation.y, target.orientation.z, target.orientation.w = DOWN
+        req.waypoints = [target]
+        req.max_step = 0.01  # check the line every 1 cm
+        req.avoid_collisions = True
+        res = self.wait_for(self.line_client.call_async(req))
+        if res is None or res.fraction < 0.99:
+            return None
+        return res.solution.joint_trajectory
