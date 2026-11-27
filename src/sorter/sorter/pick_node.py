@@ -132,3 +132,39 @@ class PickNode(Node):
         if res is None or res.fraction < 0.99:
             return None
         return res.solution.joint_trajectory
+
+    def execute(self, trajectory):
+        """Send a trajectory to the arm's controller and wait until it finishes."""
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory = trajectory
+        self.arm_client.wait_for_server()
+        handle = self.wait_for(self.arm_client.send_goal_async(goal))
+        if handle is None or not handle.accepted:
+            return False
+        result = self.wait_for(handle.get_result_async(), timeout=60.0)
+        return result is not None and result.result.error_code == FollowJointTrajectory.Result.SUCCESSFUL
+
+    def move_to(self, x, y, z):
+        """Plan and execute a collision-free move of the flange to (x, y, z)."""
+        q = self.ik(x, y, z)
+        traj = self.plan_to(q) if q is not None else None
+        return traj is not None and self.execute(traj)
+
+    def move_line(self, x, y, z):
+        """Move the flange in a straight line to (x, y, z)."""
+        traj = self.line_to(x, y, z)
+        return traj is not None and self.execute(traj)
+
+    def set_gripper(self, closed):
+        """Open or close the gripper (by toggling only when needed)."""
+        if self.gripper_closed == closed:
+            return True
+        res = self.wait_for(self.gripper_client.call_async(Trigger.Request()))
+        if res is None or not res.success:
+            return False
+        self.gripper_closed = closed
+        return True
+
+    def go_tuck(self):
+        traj = self.plan_to(TUCK)
+        return traj is not None and self.execute(traj)
