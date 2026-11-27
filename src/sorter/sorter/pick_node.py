@@ -184,6 +184,7 @@ class PickNode(Node):
             ("lift", lambda: self.move_line(x, y, hover_z)),
             ("move above bin", lambda: self.move_to(dx, dy, dz + flange)),
             ("release", lambda: self.set_gripper(False)),
+            ("retreat from bin", lambda: self.move_line(dx, dy, dz + flange + self.hover)),
         ]
         for name, step in steps:
             self.get_logger().info(f"-> {name}")
