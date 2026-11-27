@@ -93,3 +93,23 @@ class PickNode(Node):
         
         named = dict(zip(res.solution.joint_state.name, res.solution.joint_state.position))
         return [named[j] for j in JOINTS]
+
+    def plan_to(self, joint_goal):
+        """A collision-free trajectory from the current pose to `joint_goal` (MoveIt picks the path)."""
+        req = GetMotionPlan.Request()
+        mpr = req.motion_plan_request
+        mpr.group_name = GROUP
+        mpr.start_state.is_diff = True  # start from the robot's current state
+        mpr.allowed_planning_time = 5.0
+        mpr.num_planning_attempts = 3
+        mpr.max_velocity_scaling_factor = 0.3
+        mpr.max_acceleration_scaling_factor = 0.3
+        goal = Constraints()
+        for name, pos in zip(JOINTS, joint_goal):
+            goal.joint_constraints.append(JointConstraint(
+                joint_name=name, position=float(pos), tolerance_above=0.01, tolerance_below=0.01, weight=1.0))
+        mpr.goal_constraints.append(goal)
+        res = self.wait_for(self.plan_client.call_async(req))
+        if res is None or res.motion_plan_response.error_code.val != 1:
+            return None
+        return res.motion_plan_response.trajectory.joint_trajectory
