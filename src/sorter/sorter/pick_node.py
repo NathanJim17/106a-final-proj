@@ -36,13 +36,13 @@ class PickNode(Node):
         self.joint_state = None
         self.cube_readings = [] # recent /cube_pose points, newest last
         
-        self.create_subscription(PointStamped, "cube_pose", self.cube_callback, 10, callback_group=self.callback_group)
-        self.create_subscription(JointState, "joint_states", self.joint_state_callback, 10, callback_group=self.callback_group)
+        self.create_subscription(PointStamped, "cube_pose", self.on_cube_pose, 10, callback_group=self.callback_group)
+        self.create_subscription(JointState, "joint_states", self.on_joint_state, 10, callback_group=self.callback_group)
 
         self.ik_client = self.create_client(GetPositionIK, "compute_ik", callback_group=self.callback_group)
         self.plan_client = self.create_client(GetMotionPlan, "plan_kinematic_path", callback_group=self.callback_group)
         self.line_client = self.create_client(GetCartesianPath, "compute_cartesian_path", callback_group=self.callback_group)
-        self.gripper_client = self.create_client(Trigger, "gripper_toggle", callback_group=self.callback_group)
+        self.gripper_client = self.create_client(Trigger, "toggle_gripper", callback_group=self.callback_group)
         self.arm_client = ActionClient(self, FollowJointTrajectory, "scaled_joint_trajectory_controller/follow_joint_trajectory", callback_group=self.callback_group)
 
         self.gripper_closed = False # Gripper state 
