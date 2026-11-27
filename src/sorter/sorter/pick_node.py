@@ -168,3 +168,26 @@ class PickNode(Node):
     def go_tuck(self):
         traj = self.plan_to(TUCK)
         return traj is not None and self.execute(traj)
+
+    def pick_and_drop(self, top):
+        """Pick the block whose top-face center is `top`, then drop it in the bin."""
+        x, y, z_top = top
+        flange = self.fingertip_length  # flange height = fingertip height + this
+        grasp_z = z_top - self.grasp_depth + flange
+        hover_z = z_top + self.hover + flange
+        dx, dy, dz = self.drop_point
+        steps = [
+            ("open gripper", lambda: self.set_gripper(False)),
+            ("move above block", lambda: self.move_to(x, y, hover_z)),
+            ("descend", lambda: self.move_line(x, y, grasp_z)),
+            ("close gripper", lambda: self.set_gripper(True)),
+            ("lift", lambda: self.move_line(x, y, hover_z)),
+            ("move above bin", lambda: self.move_to(dx, dy, dz + flange)),
+            ("release", lambda: self.set_gripper(False)),
+        ]
+        for name, step in steps:
+            self.get_logger().info(f"-> {name}")
+            if not step():
+                self.get_logger().error(f"Failed to {name}")
+                return False
+        return True
