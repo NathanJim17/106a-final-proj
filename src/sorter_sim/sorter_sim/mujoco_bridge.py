@@ -185,8 +185,8 @@ class MujocoBridge(Node):
         self.get_logger().info(f"Executing trajectory with {len(times)} points over {times[-1]:.2f} seconds")
 
         result = FollowJointTrajectory.Result()
-        start = time.time() 
-        while (t := time.time() - start) < times[-1]:
+        start = self.sim_time()
+        while (t := self.sim_time() - start) < times[-1]:
             # Stop the trajectory if the goal has been canceled
             if goal_handle.is_cancel_requested:
                 with self.lock:
@@ -198,13 +198,21 @@ class MujocoBridge(Node):
             command = [np.interp(t, times, targets[:, i]) for i in range(len(JOINTS))]
             with self.lock:
                 self.data.ctrl[self.act_idx] = command
-            time.sleep(0.01)
+            time.sleep(0.005)
 
         with self.lock:
-            self.data.ctrl[self.act_idx] = targets[-1] 
-            goal_handle.succeed()
-            result.error_code = FollowJointTrajectory.Result.SUCCESSFUL
-            return result
+            self.data.ctrl[self.act_idx] = targets[-1]
+        # Like a real controller: report success only once the arm has actually stopped moving
+        settle_start = self.sim_time()
+        while self.sim_time() - settle_start < SETTLE_TIMEOUT_SEC:
+            with self.lock:
+                moving = np.abs(self.data.qvel[self.qvel_idx]).max()
+            if moving < SETTLED_SPEED:
+                break
+            time.sleep(0.005)
+        goal_handle.succeed()
+        result.error_code = FollowJointTrajectory.Result.SUCCESSFUL
+        return result
 
     def run(self):
         """Step the physics in real time and run it in the viewer."""
