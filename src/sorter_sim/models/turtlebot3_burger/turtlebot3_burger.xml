@@ -1,0 +1,69 @@
+<mujoco model="turtlebot3_burger">
+  <!--
+    TurtleBot3 Burger. Visual meshes and dimensions come from ROBOTIS turtlebot3_description
+    (Apache 2.0, https://github.com/ROBOTIS-GIT/turtlebot3); positions below are its URDF
+    offsets, expressed in base_footprint (the point on the ground under the wheel axle).
+    Physics is simplified on purpose: a planar base (x, y, yaw) pushed by velocity actuators,
+    standing in for the two drive wheels. Plus a 3D-printed item plate on standoffs above the LiDAR.
+  -->
+  <compiler angle="radian" meshdir="assets"/>
+
+  <default>
+    <default class="burger">
+      <default class="visual">
+        <geom type="mesh" contype="0" conaffinity="0" group="2"/>
+      </default>
+      <default class="collision">
+        <geom group="3" rgba="0.5 0.5 0.5 0"/>
+      </default>
+    </default>
+  </default>
+
+  <asset>
+    <!-- The STLs are in millimeters; scale converts them to meters -->
+    <mesh name="burger_base" file="burger_base.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="lds" file="lds.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="left_tire" file="left_tire.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="right_tire" file="right_tire.stl" scale="0.001 0.001 0.001"/>
+  </asset>
+
+  <worldbody>
+    <body name="base_footprint" childclass="burger">
+      <joint name="x" type="slide" axis="1 0 0"/>
+      <joint name="y" type="slide" axis="0 1 0"/>
+      <joint name="yaw" type="hinge" axis="0 0 1"/>
+
+      <!-- Looks: the real robot -->
+      <geom class="visual" mesh="burger_base" pos="-0.032 0 0.010" rgba="0.4 0.4 0.4 1"/>
+      <geom class="visual" mesh="lds" pos="-0.032 0 0.182" rgba="0.3 0.3 0.3 1"/>
+      <geom class="visual" mesh="left_tire" pos="0 0.08 0.033" rgba="0.15 0.15 0.15 1"/>
+      <geom class="visual" mesh="right_tire" pos="0 -0.08 0.033" rgba="0.15 0.15 0.15 1"/>
+
+      <!-- Physics: the URDF's own collision shapes -->
+      <geom class="collision" type="box" pos="-0.032 0 0.080" size="0.07 0.07 0.0715" mass="0.9"/>
+      <geom class="collision" type="cylinder" pos="-0.017 0 0.1755" size="0.055 0.01575" mass="0.11"/>
+
+      <!-- Item plate on four thin standoffs, 2.4 cm above the top of the LiDAR so it never
+           cuts the scan plane. The posts sit ~8 cm from the LiDAR, inside its 12 cm minimum
+           range, so they only leave thin blind wedges instead of fake obstacles. -->
+      <geom class="visual" type="cylinder" pos="0.023 0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
+      <geom class="visual" type="cylinder" pos="0.023 -0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
+      <geom class="visual" type="cylinder" pos="-0.087 0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
+      <geom class="visual" type="cylinder" pos="-0.087 -0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
+      <geom name="plate" type="box" pos="-0.032 0 0.2175" size="0.07 0.07 0.0025" mass="0.05"
+        rgba="0.9 0.9 0.9 1"/>
+
+      <!-- Where the LiDAR measures from (URDF base_scan) and the plate's top-center (items sit here) -->
+      <site name="scan" pos="-0.032 0 0.182" size="0.005" group="4"/>
+      <site name="plate_top" pos="-0.032 0 0.220" size="0.005" group="4"/>
+    </body>
+  </worldbody>
+
+  <!-- Drive: each actuator pushes its joint toward a commanded velocity. Limits are the real
+       Burger's top speeds (0.22 m/s, 2.84 rad/s) -->
+  <actuator>
+    <velocity name="vx" joint="x" kv="50" ctrlrange="-0.22 0.22" forcerange="-20 20"/>
+    <velocity name="vy" joint="y" kv="50" ctrlrange="-0.22 0.22" forcerange="-20 20"/>
+    <velocity name="wz" joint="yaw" kv="5" ctrlrange="-2.84 2.84" forcerange="-5 5"/>
+  </actuator>
+</mujoco>
