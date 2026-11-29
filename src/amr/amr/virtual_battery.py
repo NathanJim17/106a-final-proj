@@ -53,3 +53,32 @@ class VirtualBattery(Node):
         response.success = True
         response.message = f"Battery set to {self.level:.0f}%"
         return response
+
+    def publish_battery(self):
+        """Apply the idle drain and publish the level."""
+        now = self.get_clock().now()
+        minutes = (now - self.last_time).nanoseconds * 1e-9 / 60.0
+        self.last_time = now
+        self.level = max(0.0, self.level - self.idle_drain * minutes)
+
+        msg = BatteryState()
+        msg.header.stamp = now.to_msg()
+        msg.percentage = self.level / 100.0  # BatteryState uses 0.0 to 1.0
+        msg.present = True
+        msg.power_supply_status = BatteryState.POWER_SUPPLY_STATUS_DISCHARGING
+        self.battery_publisher.publish(msg)
+
+def main():
+    rclpy.init()
+    node = VirtualBattery()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

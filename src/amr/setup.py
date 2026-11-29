@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'virtual_battery = amr.virtual_battery:main',
         ],
     },
 )
