@@ -32,3 +32,24 @@ class VirtualBattery(Node):
         self.create_subscription(String, "swap_status", self.on_swap_status, 10)
         self.create_service(Trigger, "drain_battery", self.on_drain)
         self.create_timer(0.5, self.publish_battery)  # 2 Hz
+
+    def on_odom(self, msg):
+        """Drain in proportion to distance driven."""
+        p = msg.pose.pose.position
+        if self.last_xy is not None:
+            moved = math.hypot(p.x - self.last_xy[0], p.y - self.last_xy[1])
+            self.level -= self.drive_drain * moved
+        self.last_xy = (p.x, p.y)
+
+    def on_swap_status(self, msg):
+        """A finished swap means a fresh pack: back to full."""
+        if msg.data == "DONE":
+            self.level = 100.0
+            self.get_logger().info("Swap done: battery at 100%")
+
+    def on_drain(self, request, response):
+        """Demo shortcut: jump straight to the low level."""
+        self.level = min(self.level, self.low_level)
+        response.success = True
+        response.message = f"Battery set to {self.level:.0f}%"
+        return response
