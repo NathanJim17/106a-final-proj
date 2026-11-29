@@ -21,7 +21,8 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from control_msgs.action import FollowJointTrajectory
 from std_srvs.srv import Trigger
-from geometry_msgs.msg import PointStamped
+from geometry_msgs.msg import PointStamped, Twist
+from nav_msgs.msg import Odometry
 
 # UR Joint Names
 JOINTS = [
@@ -45,6 +46,11 @@ GRIPPER_SETTLE_SEC = 1.0  # how long the fingers take to finish moving
 # A trajectory counts as finished once every arm joint moves slower than this (rad/s)
 SETTLED_SPEED = 0.02
 SETTLE_TIMEOUT_SEC = 2.0  # give up waiting to settle after this much sim time
+
+# TurtleBot: velocity commands older than this are treated as "stop" (safety if the driver dies)
+CMD_VEL_TIMEOUT_SEC = 0.5
+TB_MAX_SPEED = 0.22  # m/s, real TurtleBot3 Burger limits
+TB_MAX_TURN = 2.84   # rad/s
 
 DEFAULT_SCENE = os.path.expanduser(
     "~/ros2_ws/src/sorter_sim/models/universal_robots_ur5e/sorter_scene.xml")
@@ -107,6 +113,51 @@ class MujocoBridge(Node):
         self.table_top_z = float(table.pos[2] + table.size[2])
         self.cube_pose_publisher = self.create_publisher(PointStamped, "cube_pose", 10)
         self.create_timer(0.1, self.publish_cube_pose, callback_group=self.callback_group)  # 10 Hz
+
+        # TurtleBot: same interface as a real TurtleBot3 (/cmd_vel in, /odom out)
+        self.tb_qpos = [self.model.joint(j).qposadr[0] for j in ("tb_x", "tb_y", "tb_yaw")]
+        self.tb_qvel = [self.model.joint(j).dofadr[0] for j in ("tb_x", "tb_y", "tb_yaw")]
+        self.tb_act = [self.model.actuator(a).id for a in ("tb_vx", "tb_vy", "tb_wz")]
+        self.cmd_v = 0.0         # commanded forward speed (m/s)
+        self.cmd_w = 0.0         # commanded turn rate (rad/s)
+        self.cmd_time = None     # sim time of the last command
+        self.create_subscription(Twist, "cmd_vel", self.on_cmd_vel, 10, callback_group=self.callback_group)
+        self.odom_publisher = self.create_publisher(Odometry, "odom", 10)
+        self.create_timer(1 / 30, self.publish_odom, callback_group=self.callback_group)  # 30 Hz
+
+    def on_cmd_vel(self, msg):
+        """Store the latest drive command. A differential drive only uses linear.x and angular.z."""
+        with self.lock:
+            self.cmd_v = float(np.clip(msg.linear.x, -TB_MAX_SPEED, TB_MAX_SPEED))
+            self.cmd_w = float(np.clip(msg.angular.z, -TB_MAX_TURN, TB_MAX_TURN))
+            self.cmd_time = self.data.time
+
+    def drive_turtlebot(self):
+        """Turn the robot-frame command into world-frame joint speeds. Call every physics step, under the lock."""
+        if self.cmd_time is None or self.data.time - self.cmd_time > CMD_VEL_TIMEOUT_SEC:
+            v, w = 0.0, 0.0
+        else:
+            v, w = self.cmd_v, self.cmd_w
+        yaw = self.data.qpos[self.tb_qpos[2]]
+        self.data.ctrl[self.tb_act] = [v * np.cos(yaw), v * np.sin(yaw), w]
+
+    def publish_odom(self):
+        """Publish the TurtleBot's pose and speed relative to where it started, like the real /odom."""
+        with self.lock:
+            x, y, yaw = (float(self.data.qpos[i]) for i in self.tb_qpos)
+            vx, vy, wz = (float(self.data.qvel[i]) for i in self.tb_qvel)
+        msg = Odometry()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = "odom"
+        msg.child_frame_id = "base_footprint"
+        msg.pose.pose.position.x = x
+        msg.pose.pose.position.y = y
+        msg.pose.pose.orientation.z = float(np.sin(yaw / 2))
+        msg.pose.pose.orientation.w = float(np.cos(yaw / 2))
+        # Twist is in the robot's own frame: forward speed and turn rate
+        msg.twist.twist.linear.x = float(vx * np.cos(yaw) + vy * np.sin(yaw))
+        msg.twist.twist.angular.z = wz
+        self.odom_publisher.publish(msg)
 
     def publish_cube_pose(self):
         """Publish the top-face center of the block on the table nearest the robot, in base_link."""
@@ -220,6 +271,7 @@ class MujocoBridge(Node):
             while viewer.is_running() and rclpy.ok():
                 start = time.time()
                 with self.lock:
+                    self.drive_turtlebot()
                     mujoco.mj_step(self.model, self.data) # Advance the simulation by one timestep
                     viewer.sync()
                 elapsed = time.time() - start
