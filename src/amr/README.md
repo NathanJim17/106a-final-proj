@@ -149,7 +149,7 @@ cd ~/ros2_ws && colcon build --packages-select amr && source install/setup.bash
 1. Terminal 1, sim: `ros2 launch sorter_sim sim_moveit.launch.py launch_rviz:=false`
 2. Terminal 2: `ros2 run amr virtual_battery`
 3. Terminal 3: `ros2 run amr fake_station` (or the real arm station)
-4. Terminal 4: `ros2 run amr amr_driver`
+4. Terminal 4: `ros2 run amr amr_driver --ros-args -p lane_length:=1.45` (the sim lane ends before the bin)
 5. Trigger a swap: `ros2 service call /drain_battery std_srvs/srv/Trigger`
 
 Stop mode: add `--ros-args -p stop_at_station:=true` to both `amr_driver` and `fake_station`.

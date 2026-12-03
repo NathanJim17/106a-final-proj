@@ -38,20 +38,45 @@
          here that is y = -0.30 to -0.91. 4 cm thick, top at z = -0.18. -->
     <geom name="table" type="box" pos="0 -0.605 -0.20" size="2.0 0.305 0.02" rgba="0.55 0.45 0.33 1"/>
 
-    <!-- Blocks: 4 cm cubes on the table in front of the lab tuck pose (base_link y = +0.6,
-         so y = -0.6 here). Green = good, red = bad. The TurtleBot below carries
-         one more. -->
-    <body name="block_0" pos="-0.4 -0.55 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
-    <body name="block_1" pos="-0.2 -0.65 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.85 0.2 0.2 1"/></body>
-    <body name="block_2" pos="0.0 -0.6 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
+    <!-- Blocks for pick_node: 4 cm cubes on the table between the arm and the TurtleBot's lane
+         (base_link y 0.38 to 0.45). Green = good, red = bad. -->
+    <body name="block_0" pos="-0.25 -0.40 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
+    <body name="block_1" pos="-0.35 -0.45 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.85 0.2 0.2 1"/></body>
+    <body name="block_2" pos="-0.45 -0.38 -0.159"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
 
-    <!-- TurtleBot3 Burger carrying a block along the far side of the table (y = -0.78 here,
-         base_link y = +0.78), clear of the bin and the loose blocks. Facing +x. -->
-    <frame pos="-1.2 -0.78 -0.179">
+    <!-- TurtleBot3 Burger on its lane: y = -0.62 here (base_link y = +0.62), 2.5 cm clear of the rack, facing +x. The arm
+         can't reach a tray much past base_link y 0.70. It drives from x = -1.2 to the station at
+         x = 0 (odom x 1.2, right in front of the arm) and should turn back by x = 0.25
+         (lane_length 1.45), before the bin. -->
+    <frame pos="-1.2 -0.62 -0.179">
       <attach model="turtlebot" body="base_footprint" prefix="tb_"/>
     </frame>
-    <!-- Sits on the plate: plate top is 0.220 above the robot's base, block half-size 0.02 -->
-    <body name="block_tb" pos="-1.232 -0.78 0.061"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
+
+    <!-- Battery packs (4 cm cubes, named pack_* so /cube_pose ignores them).
+         Green = charged, red = the TurtleBot's current pack, which is low. -->
+    <!-- In the TurtleBot's tray: the slot nearer the arm (tray_slot_0, see the TurtleBot model).
+         Plate top is 0.220 above the robot's base, slot center is (-0.032, +0.035) on the robot -->
+    <body name="pack_tb" pos="-1.232 -0.585 0.061"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.85 0.2 0.2 1"/></body>
+
+    <!-- Charging rack: 3 bays in a row toward the lane, one always empty. Each bay is a pocket:
+         12 mm rails on the sides the fingers don't use, 4 mm stops on the finger sides (the fingertips
+         stop 1 cm above the floor, so they clear the stops). Bays at base_link (-0.15, 0.335 / 0.40 /
+         0.465), pack tops at base_link z -0.12. -->
+    <body name="rack" pos="0.15 -0.40 -0.18">
+      <geom name="rack_base" type="box" pos="0 0 0.01" size="0.035 0.105 0.01" rgba="0.25 0.25 0.28 1"/>
+      <geom name="rack_rail_0" type="box" pos="0 0.0975 0.026" size="0.035 0.002 0.006" rgba="0.35 0.35 0.4 1"/>
+      <geom name="rack_rail_1" type="box" pos="0 0.0325 0.026" size="0.035 0.002 0.006" rgba="0.35 0.35 0.4 1"/>
+      <geom name="rack_rail_2" type="box" pos="0 -0.0325 0.026" size="0.035 0.002 0.006" rgba="0.35 0.35 0.4 1"/>
+      <geom name="rack_rail_3" type="box" pos="0 -0.0975 0.026" size="0.035 0.002 0.006" rgba="0.35 0.35 0.4 1"/>
+      <geom name="rack_stop_0" type="box" pos="0.03 0 0.022" size="0.002 0.105 0.002" rgba="0.35 0.35 0.4 1"/>
+      <geom name="rack_stop_1" type="box" pos="-0.03 0 0.022" size="0.002 0.105 0.002" rgba="0.35 0.35 0.4 1"/>
+      <site name="rack_bay_0" pos="0 0.065 0.02" size="0.005" group="4"/>
+      <site name="rack_bay_1" pos="0 0 0.02" size="0.005" group="4"/>
+      <site name="rack_bay_2" pos="0 -0.065 0.02" size="0.005" group="4"/>
+    </body>
+    <!-- Bays 0 and 1 hold charged packs, bay 2 (nearest the lane) is the empty one -->
+    <body name="pack_0" pos="0.15 -0.335 -0.14"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
+    <body name="pack_1" pos="0.15 -0.40 -0.14"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
 
     <!-- Bin for picked blocks: 20 x 20 cm, 8 cm walls, on the table at base_link (-0.45, 0.55)
          (= (0.45, -0.55) here). Its 2 cm floor keeps dropped blocks above table height,

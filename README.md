@@ -5,9 +5,9 @@
 A TurtleBot3 keeps working while a UR7e arm swaps its battery pack as it drives past: no charger, no
 downtime.
 
-![The MuJoCo sim: UR arm on its stand, TurtleBot3 Burger with a pack on its tray](docs/images/sim_scene.png)
+![The MuJoCo sim: UR arm, charging rack, TurtleBot3 Burger with its two-slot tray](docs/images/sim_scene.png)
 
-*The MuJoCo sim we develop in. The charging rack and the two-slot tray are being added next.*
+*The MuJoCo sim we develop in: the arm, the 3-bay charging rack, and the TurtleBot with its two-slot tray.*
 
 ## The idea
 
