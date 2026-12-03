@@ -65,3 +65,29 @@ class AmrDriver(Node):
 
     def on_status(self, msg):
         self.status = msg.data
+
+    
+    # ---------- helpers ----------
+    def set_state(self, state):
+        self.get_logger().info(f"{self.state} -> {state}  (battery {self.battery * 100:.0f}%)")
+        self.state = state
+        self.state_start = self.get_clock().now()
+
+    def seconds_in_state(self):
+        return (self.get_clock().now() - self.state_start).nanoseconds * 1e-9
+
+    def request(self, text):
+        self.request_publisher.publish(String(data=text))
+
+    def drive(self, speed):
+        """Drive along the lane at `speed` (negative = backward), steering back onto y = 0, yaw = 0."""
+        x, y, yaw = self.pose
+        cmd = Twist()
+        cmd.linear.x = speed
+        # Lateral error turns into a heading correction; when backing up the lateral term flips sign
+        if speed != 0.0:
+            cmd.angular.z = -2.0 * yaw - 3.0 * y * math.copysign(1.0, speed)
+        self.cmd_publisher.publish(cmd)
+
+    def stop(self):
+        self.cmd_publisher.publish(Twist())
