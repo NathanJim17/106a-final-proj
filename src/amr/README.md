@@ -11,6 +11,30 @@ This package runs everything on the TurtleBot's side of the swap station:
 Both nodes only use standard ROS topics, so they run the same way against the MuJoCo sim
 (`sorter_sim`) and on the real TurtleBot.
 
+## Flow chart
+
+```mermaid
+flowchart LR
+    bot["TurtleBot<br/>(mujoco_bridge in sim)"]
+    drv["amr_driver<br/>drives the lane"]
+    bat["virtual_battery<br/>dummy pack charge"]
+    st["arm station<br/>(fake_station for testing)"]
+    you(["you, in a terminal"])
+
+    drv -->|"/cmd_vel"| bot
+    bot -->|"/odom"| drv
+    bot -->|"/odom"| bat
+    bat -->|"/swap_battery"| drv
+    drv -->|"/swap_request"| st
+    st -->|"/swap_status"| drv
+    st -->|"/swap_status"| bat
+    you -.->|"/drain_battery"| bat
+```
+
+Solid arrows are topics, the dotted one is a service. In short: the driver drives and talks to the
+station, the battery drains from `/odom` and refills on `DONE`. The arm side of the station is
+charted in [`sorter_sim/README.md`](../sorter_sim/README.md).
+
 ## Topics
 
 | Topic | Type | Published by | Meaning |
