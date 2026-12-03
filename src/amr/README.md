@@ -6,6 +6,7 @@ This package runs everything on the TurtleBot's side of the swap station:
 |---|---|
 | `amr_driver` | Drives the TurtleBot along a straight lane and handles the swap handshake with the arm station. |
 | `virtual_battery` | Simulates the charge of the swappable dummy pack (the real TurtleBot battery is never swapped). |
+| `fake_station` | Test stand-in for the arm: answers the handshake with fixed delays, never moves anything. Lets you test the TurtleBot side alone, in sim or on the real robot. |
 
 Both nodes only use standard ROS topics, so they run the same way against the MuJoCo sim
 (`sorter_sim`) and on the real TurtleBot.
@@ -123,11 +124,11 @@ cd ~/ros2_ws && colcon build --packages-select amr && source install/setup.bash
 
 1. Terminal 1, sim: `ros2 launch sorter_sim sim_moveit.launch.py launch_rviz:=false`
 2. Terminal 2: `ros2 run amr virtual_battery`
-3. Terminal 3: the arm station (a stand-in station for testing the TurtleBot side is coming next)
+3. Terminal 3: `ros2 run amr fake_station` (or the real arm station)
 4. Terminal 4: `ros2 run amr amr_driver`
 5. Trigger a swap: `ros2 service call /drain_battery std_srvs/srv/Trigger`
 
-Stop mode: add `--ros-args -p stop_at_station:=true` to `amr_driver` (and to the station).
+Stop mode: add `--ros-args -p stop_at_station:=true` to both `amr_driver` and `fake_station`.
 
 Speed sweep: `ros2 run amr amr_driver --ros-args -p pass_speed:=0.05`
 
