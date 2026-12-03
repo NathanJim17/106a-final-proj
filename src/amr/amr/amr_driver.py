@@ -91,3 +91,41 @@ class AmrDriver(Node):
 
     def stop(self):
         self.cmd_publisher.publish(Twist())
+
+    
+    # ---------- the state machine ----------
+    def step(self):
+        if self.pose is None:
+            return  # no odom yet
+        x = self.pose[0]
+
+        if self.state == "CRUISE":
+            if self.battery < self.low_battery:
+                self.set_state("GO_TO_START")
+                return
+            if x >= self.lane_length:
+                self.direction = -1.0
+            elif x <= 0.0:
+                self.direction = 1.0
+            self.drive(self.direction * self.cruise_speed)
+
+        elif self.state == "GO_TO_START":
+            if x > 0.0:
+                self.drive(-self.cruise_speed)
+            else:
+                self.stop()
+                self.status = None
+                self.set_state("WAIT_READY")
+
+        elif self.state == "WAIT_READY":
+            self.stop()
+            if self.status == "READY":
+                self.status = None
+                self.request("ARRIVING")
+                self.announced_stop = False
+                self.set_state("PASS")
+            else:
+                now = self.get_clock().now()
+                if self.last_request is None or (now - self.last_request).nanoseconds > 1e9:
+                    self.request("REQUEST")  # repeat every second until the station answers
+                    self.last_request = now
