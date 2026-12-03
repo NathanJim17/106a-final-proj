@@ -38,3 +38,30 @@ class AmrDriver(Node):
         self.stop_at_station = self.declare_parameter("stop_at_station", False).value
         self.low_battery = self.declare_parameter("low_battery", 0.2).value     # 0-1, like BatteryState
         self.verdict_timeout = self.declare_parameter("verdict_timeout", 10.0).value  # s at lane end
+
+        self.state = "CRUISE"
+        self.direction = 1.0     # +1 forward, -1 backward while cruising
+        self.pose = None         # (x, y, yaw) from odom
+        self.battery = 1.0
+        self.status = None       # latest message from the station
+        self.state_start = self.get_clock().now()
+        self.last_request = None
+        self.announced_stop = False
+
+        self.cmd_publisher = self.create_publisher(Twist, "cmd_vel", 10)
+        self.request_publisher = self.create_publisher(String, "swap_request", 10)
+        self.create_subscription(Odometry, "odom", self.on_odom, 10)
+        self.create_subscription(BatteryState, "swap_battery", self.on_battery, 10)
+        self.create_subscription(String, "swap_status", self.on_status, 10)
+        self.create_timer(0.05, self.step)  # 20 Hz control loop
+
+    # ---------- inputs ----------
+    def on_odom(self, msg):
+        p = msg.pose.pose
+        self.pose = (p.position.x, p.position.y, yaw_from_quaternion(p.orientation))
+
+    def on_battery(self, msg):
+        self.battery = msg.percentage
+
+    def on_status(self, msg):
+        self.status = msg.data
