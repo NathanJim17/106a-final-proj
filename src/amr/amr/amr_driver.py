@@ -65,12 +65,14 @@ class AmrDriver(Node):
         self.ready = False        # "Can I start a pass?"  -> station said READY (pack in gripper)
         self.released = False     # "Can I leave the arm?" -> station said CLEAR/DONE/FAILED this pass
         self.got_verdict = False  # "Did this pass get a result?" -> station said DONE/FAILED
+
         # "Am I still waiting for a result, and since when?"
         #   None      = not waiting (no swap going on, or the result already came)
         #   timestamp = the pass ended at this time and DONE/FAILED hasn't arrived yet.
         #               While set, no new REQUEST is sent (the battery still reads low until
         #               DONE refills it). After verdict_timeout seconds we give up and retry.
         self.pass_end = None
+
         self.last_request = None     # when REQUEST was last sent (to send it once a second)
         self.announced_stop = False  # STOPPED already sent this pass (stop mode)
 
@@ -141,16 +143,16 @@ class AmrDriver(Node):
             return  # no odom yet: don't move until we know where we are
         x = self.pose[0]  # how far along the lane we are
 
-        # 1) Read the station's messages since the last tick
+        # Read the station's messages since the last tick
         self.handle_inbox()
 
-        # 2) Waiting too long for a result after a pass? Give up. Clearing pass_end lets CRUISE
+        # Waiting too long for a result after a pass? Give up. Clearing pass_end lets CRUISE
         #    send REQUEST again (the battery is still low), which makes it a retry.
         if self.pass_end is not None and self.seconds_since(self.pass_end) > self.verdict_timeout:
             self.get_logger().warn("No verdict from the station: will request again")
             self.pass_end = None
 
-        # 3) Do the current state's job for this tick
+        # Do the current state's job for this tick
         if self.state == "CRUISE":
             # Shuttle: past the far end -> go backward; behind the start -> go forward.
             # In between, keep going the same way.
