@@ -1,8 +1,8 @@
 import rclpy
 from rclpy.node import Node
-from moveit_msgs.srv import GetPositionIK, GetMotionPlan
+from moveit_msgs.srv import GetPositionIK, GetMotionPlan, GetCartesianPath
 from moveit_msgs.msg import PositionIKRequest, Constraints, JointConstraint
-from geometry_msgs.msg import PoseStamped, Point, Quaternion
+from geometry_msgs.msg import Pose, PoseStamped, Point, Quaternion
 from sensor_msgs.msg import JointState
 from builtin_interfaces.msg import Duration
 import sys
@@ -35,9 +35,11 @@ class IKPlanner(Node):
         # ---- Clients ----
         self.ik_client = self.create_client(GetPositionIK, '/compute_ik')
         self.plan_client = self.create_client(GetMotionPlan, '/plan_kinematic_path')
+        self.line_client = self.create_client(GetCartesianPath, '/compute_cartesian_path')
 
         for srv, name in [(self.ik_client, 'compute_ik'),
-                          (self.plan_client, 'plan_kinematic_path')]:
+                          (self.plan_client, 'plan_kinematic_path'),
+                          (self.line_client, 'compute_cartesian_path')]:
             while not srv.wait_for_service(timeout_sec=1.0):
                 self.get_logger().info(f'Waiting for /{name} service...')
 
@@ -81,11 +83,15 @@ class IKPlanner(Node):
     # -----------------------------------------------------------
     # Plan motion given a desired joint configuration
     # -----------------------------------------------------------
-    def plan_to_joints(self, target_joint_state):
+    def plan_to_joints(self, target_joint_state, velocity_scaling=1.0):
         req = GetMotionPlan.Request()
         req.motion_plan_request.group_name = 'ur_manipulator'
         req.motion_plan_request.allowed_planning_time = 5.0
         req.motion_plan_request.planner_id = "RRTConnectkConfigDefault"
+        req.motion_plan_request.start_state.is_diff = True  # start from where the arm is now
+        # Slow the trajectory down (1.0 = the joints' max speed)
+        req.motion_plan_request.max_velocity_scaling_factor = velocity_scaling
+        req.motion_plan_request.max_acceleration_scaling_factor = velocity_scaling
 
         goal_constraints = Constraints()
         for name, pos in zip(target_joint_state.name, target_joint_state.position):
@@ -114,6 +120,37 @@ class IKPlanner(Node):
 
         self.get_logger().info('Motion plan computed successfully.')
         return result.motion_plan_response.trajectory
+
+
+    # -----------------------------------------------------------
+    # Straight-line move of wrist_3_link to (x, y, z), tool pointing down
+    # -----------------------------------------------------------
+    def plan_line(self, current_joint_state, x, y, z,
+                  qx=0.0, qy=1.0, qz=0.0, qw=0.0):
+        """A JointTrajectory that moves the flange in a straight line, or None.
+
+        For the short moves straight down to a pack and back up: a regular plan could swing
+        the gripper around on the way and knock the pack over.
+        """
+        req = GetCartesianPath.Request()
+        req.header.frame_id = 'base_link'
+        req.start_state.joint_state = current_joint_state
+        req.start_state.is_diff = True
+        req.group_name = 'ur_manipulator'
+        req.link_name = 'wrist_3_link'
+        req.waypoints = [Pose(position=Point(x=float(x), y=float(y), z=float(z)),
+                              orientation=Quaternion(x=qx, y=qy, z=qz, w=qw))]
+        req.max_step = 0.01  # check the path every 1 cm
+        req.avoid_collisions = True
+
+        future = self.line_client.call_async(req)
+        rclpy.spin_until_future_complete(self, future)
+        result = future.result()
+        if result is None or result.fraction < 0.99:  # fraction = how much of the line it could do
+            self.get_logger().error('Straight-line plan failed' +
+                                    ('' if result is None else f' ({result.fraction:.0%} of the way)'))
+            return None
+        return result.solution.joint_trajectory
 
 
 def main(args=None):
