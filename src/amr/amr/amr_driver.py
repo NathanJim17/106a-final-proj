@@ -109,8 +109,10 @@ class AmrDriver(Node):
         cmd = Twist()
         cmd.linear.x = speed
         # Lateral error turns into a heading correction; when backing up the lateral term flips sign
-        if speed != 0.0:
-            cmd.angular.z = -2.0 * yaw - 3.0 * y * math.copysign(1.0, speed)
+        # Steering OFF for the lab test (the robot spun in circles with it on). Turn back on once the
+        # signs are checked against the real robot's odom.
+        # if speed != 0.0:
+        #     cmd.angular.z = -2.0 * yaw - 3.0 * y * math.copysign(1.0, speed)
         self.cmd_publisher.publish(cmd)
 
     def stop(self):
