@@ -40,6 +40,7 @@ class BatterySwapNode(Node):
 
     def step(self):
         if self.is_moving:
+            self.get_logger().info('Arm is moving, waiting...', throttle_duration_sec=1.0)
             return
 
         if self.joint_state is None:
@@ -51,7 +52,12 @@ class BatterySwapNode(Node):
             return
 
         pos = tag_transform.transform.translation
-        self.move_arm(pos.x, pos.y, pos.z + TURTLEBOT_Z_BUFFER)
+        self.get_logger().info(
+            f'AR tag {self.tag_id} found at ({pos.x:.3f}, {pos.y:.3f}, {pos.z:.3f})'
+        )
+        target_z = pos.z + TURTLEBOT_Z_BUFFER
+        self.get_logger().info(f'Moving arm to ({pos.x:.3f}, {pos.y:.3f}, {target_z:.3f})')
+        self.move_arm(pos.x, pos.y, target_z)
 
 
     def joint_state_callback(self, msg: JointState):
