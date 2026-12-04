@@ -120,8 +120,8 @@ The subscription callbacks only store what arrived; every decision happens in `s
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `lane_length` | 2.4 | Lane length in meters, along odom x from where the robot starts. Measure in lab. |
-| `station_x` | 1.2 | Where the arm is along the lane (m). Measure in lab. |
+| `lane_length` | 1.3 | Lane length in meters, along odom x from where the robot starts. Fits the 1.52 m lab table. |
+| `station_x` | 0.65 | Where the arm is along the lane (m). The robot starts 0.65 m to the right of the arm (facing it). |
 | `approach` | 0.5 | Minimum run-up before the station when a pass starts (m). |
 | `cruise_speed` | 0.15 | Normal driving speed (m/s). Burger max is 0.22. |
 | `pass_speed` | 0.15 | Speed through the station (m/s). Change this for the speed sweep. |
@@ -149,7 +149,7 @@ cd ~/ros2_ws && colcon build --packages-select amr && source install/setup.bash
 1. Terminal 1, sim: `ros2 launch sorter_sim sim_moveit.launch.py launch_rviz:=false`
 2. Terminal 2: `ros2 run amr virtual_battery`
 3. Terminal 3: `ros2 run amr fake_station` (or the real arm station)
-4. Terminal 4: `ros2 run amr amr_driver --ros-args -p lane_length:=1.45` (the sim lane ends before the bin)
+4. Terminal 4: `ros2 run amr amr_driver`
 5. Trigger a swap: `ros2 service call /drain_battery std_srvs/srv/Trigger`
 
 Stop mode: add `--ros-args -p stop_at_station:=true` to both `amr_driver` and `fake_station`.

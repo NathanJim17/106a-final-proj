@@ -6,45 +6,42 @@
 frame_id: base
 
 world_obstacles:
-  # Lab table: top ~18 cm below the base, 0.61 m wide, near edge 0.30 m in front (base_link y 0.30..0.91)
+  # Lab table (measured): 1.52 x 0.455 m, top 0.19 m below the base, near edge 0.28 m in front
   - id: table
-    size: [4.0, 0.61, 0.04]
-    center: [0.0, -0.605, -0.20]
+    size: [1.52, 0.455, 0.04]
+    center: [0.0, -0.5075, -0.21]
 
   # The robot's own stand (ASSUMED 30 x 30 cm); top kept 1 cm below the base so the base doesn't "collide"
   - id: stand
-    size: [0.3, 0.3, 0.92]
-    center: [0.0, 0.0, -0.47]
+    size: [0.3, 0.3, 0.91]
+    center: [0.0, 0.0, -0.465]
 
-  # Lab floor (ASSUMED 0.93 m below the base)
+  # Lab floor (measured: 0.92 m below the base)
   - id: floor
     size: [4.0, 4.0, 0.02]
-    center: [0.0, 0.0, -0.94]
+    center: [0.0, 0.0, -0.93]
 
-  # Bin for picked blocks (MoveIt keeps the arm out of it; we drop from above)
-  - id: bin
-    size: [0.2, 0.2, 0.08]
-    center: [0.45, -0.55, -0.14]
-
-  # Battery rack base (the rails and packs are left out: the fingertips go between them)
+  # Battery rack base, parallel to the lane (the rails and packs are left out: the fingertips go between them)
   - id: rack
-    size: [0.07, 0.21, 0.02]
-    center: [0.15, -0.40, -0.17]
+    size: [0.27, 0.07, 0.02]
+    center: [0.35, -0.36, -0.18]
 
-  # TurtleBot parked at the station (odom x 1.2), up to its plate top. Only there while it's stopped,
-  # but keeping it always is harmless: nothing else happens in that spot.
+  # TurtleBot parked at the station (odom x 0.65, right in front of the arm), up to its plate top.
+  # Only there while it's stopped, but keeping it always is harmless: nothing else happens there.
   - id: turtlebot_at_station
     size: [0.15, 0.18, 0.22]
-    center: [-0.032, -0.62, -0.069]
+    center: [0.032, -0.60, -0.079]
 
   # Lab obstacles (from planning/config/obstacles.yaml, converted from base_link)
   - id: wall
     size: [2.0, 0.5, 3.0]
     center: [0.0, 1.0, 0.5]
 
-  - id: computer
-    size: [0.35, 0.25, 1.0]
-    center: [-0.10, -1.0, 0.02]
+  # Workstation, as a wall along the table's far side (base_link y 0.745 to 0.825), floor to 0.15 m above
+  # the base (higher would hit the wrist camera at the tuck pose and the far tray slot)
+  - id: workstation
+    size: [2.0, 0.08, 1.07]
+    center: [0.0, -0.785, -0.385]
 
 attached_obstacles:
   # Sim gripper (Robotiq 2F-85, open): 15 cm wide, flange to fingertips 16 cm

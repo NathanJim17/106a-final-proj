@@ -45,8 +45,8 @@ class AmrDriver(Node):
     def __init__(self):
         super().__init__("amr_driver")
         # Lane, in the odom frame: the robot starts at x = 0 facing +x and drives along y = 0
-        self.lane_length = self.declare_parameter("lane_length", 2.4).value    # m
-        self.station_x = self.declare_parameter("station_x", 1.2).value        # m, where the arm is
+        self.lane_length = self.declare_parameter("lane_length", 1.3).value    # m (lab table, measured 12/3)
+        self.station_x = self.declare_parameter("station_x", 0.65).value       # m, where the arm is (lab, measured 12/3)
         self.approach = self.declare_parameter("approach", 0.5).value          # m of run-up before the station
         self.cruise_speed = self.declare_parameter("cruise_speed", 0.15).value  # m/s
         self.pass_speed = self.declare_parameter("pass_speed", 0.15).value      # m/s through the station

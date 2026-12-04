@@ -54,9 +54,9 @@
         rgba="0.9 0.9 0.9 1"/>
 
       <!-- Two-slot tray on the plate, slots side by side across the robot (the gripper's fingers
-           close along the lane, so the slots can't be one behind the other). Slot 0 (+y) is the
-           side nearer the arm when the robot drives +x past it. Rails along x on the non-finger
-           sides, 4 mm stops on the finger sides. -->
+           close along the lane, so the slots can't be one behind the other). Slot 0 is on the
+           robot's left (+y), slot 1 on its right. Rails along x on the non-finger sides, 4 mm stops
+           on the finger sides. -->
       <geom name="tray_rail_0" type="box" pos="-0.032 0.068 0.226" size="0.06 0.002 0.006" mass="0.005" rgba="0.3 0.5 0.8 1"/>
       <geom name="tray_rail_1" type="box" pos="-0.032 0 0.226" size="0.06 0.002 0.006" mass="0.005" rgba="0.3 0.5 0.8 1"/>
       <geom name="tray_rail_2" type="box" pos="-0.032 -0.068 0.226" size="0.06 0.002 0.006" mass="0.005" rgba="0.3 0.5 0.8 1"/>
