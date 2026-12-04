@@ -29,7 +29,7 @@ class ConstantTransformPublisher(Node):
         self.transform.header.stamp = self.get_clock().now().to_msg()
         self.transform.header.frame_id = 'wrist_3_link'
 
-        self.transform.child_frame_id = "camera_depth_optical_frame"
+        self.transform.child_frame_id = "camera_optical_frame"
         self.transform.transform = Transform()
 
         # Convert rotation matrix to quaternion (x, y, z, w)
