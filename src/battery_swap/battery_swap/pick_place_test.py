@@ -24,6 +24,7 @@ import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from geometry_msgs.msg import PointStamped
+from std_msgs.msg import Float32
 
 from battery_swap.main import BatterySwapNode
 
@@ -35,6 +36,8 @@ class PickPlaceTest(BatterySwapNode):
         self.use_camera = param('use_camera', True).value  # block x, y and top from /cube_pose
         self.pick_xy = list(param('pick_xy', [0.25, 0.36]).value)  # used when use_camera is false
         self.block_top = param('block_top', -0.15).value  # used when use_camera is false
+        # Table top z, to work out the block's height. Updated from /table_height (block_detector).
+        self.table_z = param('table_z', -0.19).value
         self.place_offset = list(param('place_offset', [-0.10, 0.0]).value)  # drop spot = block + this
         self.round_trip = param('round_trip', True).value
         self.hover_only = param('hover_only', False).value
@@ -42,6 +45,7 @@ class PickPlaceTest(BatterySwapNode):
 
         self.cube_readings = []  # recent /cube_pose (x, y, top z), newest last
         self.create_subscription(PointStamped, '/cube_pose', self.cube_callback, 10)
+        self.create_subscription(Float32, '/table_height', self.table_callback, 10)
         self.done = threading.Event()
 
     def cube_callback(self, msg: PointStamped):
@@ -50,6 +54,9 @@ class PickPlaceTest(BatterySwapNode):
                                    throttle_duration_sec=5.0)
             return
         self.cube_readings = (self.cube_readings + [(msg.point.x, msg.point.y, msg.point.z)])[-5:]
+
+    def table_callback(self, msg: Float32):
+        self.table_z = msg.data
 
     def find_block(self):
         """Block (x, y, top z) from the camera: the average of 5 readings in a row that agree within 5 mm.
@@ -77,6 +84,7 @@ class PickPlaceTest(BatterySwapNode):
             while self.joint_state is None and rclpy.ok():
                 time.sleep(0.1)
             self.gripper_cli.wait_for_service()
+            self.open_gripper_at_start()
             ok = self.go_tuck() and self.test()
             self.go_tuck()
             self.get_logger().info('TEST PASSED' if ok else 'TEST FAILED')
@@ -94,10 +102,12 @@ class PickPlaceTest(BatterySwapNode):
         if self.hover_only:
             above = self.hover + self.fingertip_length
             return all(self.move_to(x, y, top + above) for x, y, top in (a, b))
-        moves = [(self.pick, a, 'block'), (self.place, b, 'block')]
+        height = a[2] - self.table_z
+        self.get_logger().info(f'Block is {height * 100:.1f} cm tall (table at z {self.table_z:.3f})')
+        steps = [lambda: self.pick(*a, 'block', height), lambda: self.place(*b, 'block')]
         if self.round_trip:
-            moves += [(self.pick, b, 'block (return)'), (self.place, a, 'block (return)')]
-        return all(move(*spot, what) for move, spot, what in moves)
+            steps += [lambda: self.pick(*b, 'block (return)', height), lambda: self.place(*a, 'block (return)')]
+        return all(step() for step in steps)
 
 
 def main(args=None):
