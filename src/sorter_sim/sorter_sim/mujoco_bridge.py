@@ -125,6 +125,14 @@ class MujocoBridge(Node):
         self.odom_publisher = self.create_publisher(Odometry, "odom", 10)
         self.create_timer(1 / 30, self.publish_odom, callback_group=self.callback_group)  # 30 Hz
 
+        # Stand-in for the wrist camera + a block_detector set to the TurtleBot's plate: the top center of
+        # the pack on the plate nearest the arm, on /tray_cube_pose (base_link, like the real detector).
+        # The real camera only sees it while it's in view; this one always does.
+        self.pack_ids = [i for i in range(self.model.nbody) if self.model.body(i).name.startswith("pack_")]
+        self.plate_geom = self.model.geom("tb_plate").id
+        self.tray_pose_publisher = self.create_publisher(PointStamped, "tray_cube_pose", 10)
+        self.create_timer(1 / 15, self.publish_tray_pose, callback_group=self.callback_group)
+
     def on_cmd_vel(self, msg):
         """Store the latest drive command. A differential drive only uses linear.x and angular.z."""
         with self.lock:
@@ -178,6 +186,28 @@ class MujocoBridge(Node):
         msg.point.z = float(target[2] + half)  # top face, like the camera sees it
         self.cube_pose_publisher.publish(msg)
 
+
+    def publish_tray_pose(self):
+        """The pack sitting on the TurtleBot's plate (nearest the arm, if two) -> /tray_cube_pose."""
+        with self.lock:
+            center = self.data.geom_xpos[self.plate_geom].copy()
+            turn = self.data.geom_xmat[self.plate_geom].reshape(3, 3).copy()
+            half = self.model.geom_size[self.plate_geom].copy()
+            packs = [(self.data.xpos[b].copy(), float(self.model.geom_size[self.model.body_geomadr[b]][2]))
+                     for b in self.pack_ids]
+        on_plate = []
+        for pos, half_height in packs:
+            local = turn.T @ (pos - center)  # in the plate's own frame
+            if abs(local[0]) <= half[0] and abs(local[1]) <= half[1] and 0.0 < local[2] < 0.05:
+                on_plate.append((-pos[0], -pos[1], pos[2] + half_height))  # world -> base_link, pack top
+        if not on_plate:
+            return
+        x, y, top = min(on_plate, key=lambda p: p[1])  # nearest the arm = smallest base_link y
+        msg = PointStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = "base_link"
+        msg.point.x, msg.point.y, msg.point.z = float(x), float(y), float(top)
+        self.tray_pose_publisher.publish(msg)
 
     def sim_time(self):
         """Seconds of simulated time so far (MuJoCo's clock, not the wall clock)."""
@@ -266,16 +296,20 @@ class MujocoBridge(Node):
         return result
 
     def run(self):
-        """Step the physics in real time and run it in the viewer."""
+        """Step the physics in real time and draw ~60 fps. When behind, it catches up with several steps
+        (the moving swap times the arm by the wall clock, so the sim has to keep up)."""
         with mujoco.viewer.launch_passive(self.model, self.data) as viewer:
+            start, sim_start = time.time(), self.data.time
             while viewer.is_running() and rclpy.ok():
-                start = time.time()
+                target = sim_start + (time.time() - start)
                 with self.lock:
-                    self.drive_turtlebot()
-                    mujoco.mj_step(self.model, self.data) # Advance the simulation by one timestep
+                    steps = 0
+                    while self.data.time < target and steps < 100:
+                        self.drive_turtlebot()
+                        mujoco.mj_step(self.model, self.data)  # Advance the simulation by one timestep
+                        steps += 1
                     viewer.sync()
-                elapsed = time.time() - start
-                time.sleep(max(0.0, self.model.opt.timestep - elapsed))
+                time.sleep(1 / 60)
 
 def main():
     # Several threads, so a long trajectory can be executed while the simulation runs and wont block joint state timer  
