@@ -71,7 +71,7 @@ class BatterySwapNode(Node):
         self.tag_to_slots = [offsets[i:i + 2] for i in range(0, len(offsets), 2)]
 
         # ---- Gripper and motion ----
-        self.fingertip_length = param('fingertip_length', 0.16).value  # flange -> fingertips
+        self.fingertip_length = param('fingertip_length', 0.157).value  # flange -> fingertips (Robotiq Hand-E)
         self.grasp_depth = param('grasp_depth', 0.03).value  # fingertips this far below a pack's top
         self.hover = param('hover', 0.10).value  # approach height above a pack's top
         self.release_gap = param('release_gap', 0.003).value  # let go this far above the seat

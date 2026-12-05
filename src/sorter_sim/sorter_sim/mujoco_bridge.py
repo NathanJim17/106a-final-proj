@@ -37,7 +37,7 @@ JOINTS = [
 # Starting Pose (Radians): the lab tuck pose (from lab 3 validate_trajectory.py), gripper down, camera facing out
 HOME = [4.7296, -1.8401, -1.4291, -1.4021, 1.5817, -3.1329]
 
-# Gripper: the 2F-85's single actuator takes 0 (fully open) to 255 (fully closed)
+# Gripper: the Hand-E's single actuator takes 0 (fully open) to 255 (fully closed)
 GRIPPER_ACTUATOR = "gripper_fingers_actuator"
 GRIPPER_OPEN = 0.0
 GRIPPER_CLOSED = 255.0

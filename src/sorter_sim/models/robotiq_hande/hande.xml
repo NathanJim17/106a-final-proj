@@ -1,0 +1,62 @@
+<mujoco model="robotiq_hande">
+  <!--
+    Robotiq Hand-E, the lab's gripper, built from simple shapes (no meshes).
+    Sizes from Robotiq's listings: 75 mm diameter, 112 mm tall without the fingers, 157 mm to the
+    fingertips; 50 mm stroke (each finger travels 25 mm); about 1 kg. The fingers are 45 mm long
+    (measured in the lab 12/4).
+    Frame: z points out of the flange toward the fingertips, the fingers close along x.
+    Same names as the 2F-85 model it replaces (body base_mount, actuator fingers_actuator,
+    0 = open, 255 = closed), so mujoco_bridge works unchanged.
+  -->
+  <compiler angle="radian" autolimits="true"/>
+
+  <default>
+    <default class="hande">
+      <geom type="box" rgba="0.1 0.1 0.1 1"/>
+      <default class="finger">
+        <joint type="slide" range="0 0.025" armature="0.01" damping="5"/>
+        <!-- Pads: grippy and stiff so a held pack doesn't slide -->
+        <geom rgba="0.75 0.75 0.78 1" friction="1.5 0.01 0.001" condim="4" priority="1"
+          solimp="0.95 0.99 0.001" solref="0.004 1"/>
+      </default>
+    </default>
+  </default>
+
+  <worldbody>
+    <body name="base_mount" childclass="hande">
+      <inertial mass="0.9" pos="0 0 0.055" diaginertia="0.0012 0.0012 0.0006"/>
+      <!-- Body: round base on the flange, narrower waist, square-ish head the fingers ride on -->
+      <geom name="base" type="cylinder" size="0.0375 0.02" pos="0 0 0.02"/>
+      <geom name="waist" type="cylinder" size="0.03 0.02" pos="0 0 0.06"/>
+      <geom name="head" size="0.0375 0.0325 0.016" pos="0 0 0.096"/>
+      <site name="pinch" pos="0 0 0.142" type="sphere" size="0.004" group="5" rgba="0.9 0.9 0.9 1"/>
+
+      <!-- Fingers: 45 mm long (z 0.112 to 0.157), 20 mm wide, 8 mm thick.
+           Open, their inner faces are 50 mm apart; each slides 25 mm inward to close. -->
+      <body name="left_finger" pos="-0.029 0 0.1345">
+        <inertial mass="0.05" pos="0 0 0" diaginertia="1e-5 1e-5 1e-5"/>
+        <joint name="left_finger_joint" class="finger" axis="1 0 0"/>
+        <geom name="left_pad" class="finger" size="0.004 0.01 0.0225"/>
+      </body>
+      <body name="right_finger" pos="0.029 0 0.1345">
+        <inertial mass="0.05" pos="0 0 0" diaginertia="1e-5 1e-5 1e-5"/>
+        <joint name="right_finger_joint" class="finger" axis="-1 0 0"/>
+        <geom name="right_pad" class="finger" size="0.004 0.01 0.0225"/>
+      </body>
+    </body>
+  </worldbody>
+
+  <!-- The fingers move together, like the real one -->
+  <equality>
+    <joint joint1="right_finger_joint" joint2="left_finger_joint" polycoef="0 1 0 0 0"
+      solimp="0.95 0.99 0.001" solref="0.005 1"/>
+  </equality>
+
+  <!-- Position control on the left finger: ctrl 0..255 -> 0..25 mm closed.
+       Force = kp * (ctrl * 0.025 / 255 - q) - kv * qdot, with kp = 2000 N/m, kv = 20 N s/m.
+       Squeezing a 40 mm pack (each finger stopped 5 mm in) gives ~40 N. -->
+  <actuator>
+    <general name="fingers_actuator" joint="left_finger_joint" ctrlrange="0 255" forcerange="-60 60"
+      biastype="affine" gainprm="0.1960784 0 0" biasprm="0 -2000 -20"/>
+  </actuator>
+</mujoco>

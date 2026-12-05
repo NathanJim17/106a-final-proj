@@ -32,7 +32,7 @@
   </default>
 
   <asset>
-    <model name="gripper" file="../robotiq_2f85/2f85.xml"/>
+    <model name="gripper" file="../robotiq_hande/hande.xml"/>
     <material class="ur5e" name="black" rgba="0.033 0.033 0.033 1"/>
     <material class="ur5e" name="jointgray" rgba="0.278 0.278 0.278 1"/>
     <material class="ur5e" name="linkgray" rgba="0.82 0.82 0.82 1"/>
