@@ -23,6 +23,8 @@ swap_mode:=moving swaps WITHOUT the TurtleBot stopping (amr_driver stop_at_stati
 pass_speed like 0.05): READY above the station -> ARRIVING -> measure its speed from /odom -> plan one
 timed trajectory that rides along with the tray (charged pack in, dead pack out) -> SWAPPING, play it
 -> CLEAR, DONE -> dead pack into the rack. The UR's speed slider must be at 100%, or the timing slips.
+The camera corrects the plan: a second block_detector, set to the plate's height, reports the dead pack on
+/tray_cube_pose as it comes up the lane.
 
 All positions are pack-TOP centers in base_link (m). The station keeps track of which bays and slots
 hold packs, since it's the only thing moving them. Reset by hand: charged packs in the rack with one
@@ -66,9 +68,10 @@ class BatterySwapNode(Node):
 
         # ---- Where things are: pack-top centers in base_link (m) ----
         # Flat lists, because a ROS parameter can't be a list of points: [x1, y1, z1, x2, y2, z2, ...]
-        # Defaults = the lab cell as measured 12/3 (same as the sim)
-        bays = param('rack_bays', [-0.25, 0.36, -0.13, -0.35, 0.36, -0.13, -0.45, 0.36, -0.13]).value
-        slots = param('tray_slots', [-0.032, 0.635, 0.071, -0.032, 0.565, 0.071]).value
+        # Defaults = the sim, with the printed plate and packs (12/5): rack bays 14 cm apart on the table,
+        # tray slots 70 mm apart across the robot, plate top 21.25 cm above the table
+        bays = param('rack_bays', [-0.21, 0.36, -0.138, -0.35, 0.36, -0.138, -0.49, 0.36, -0.138]).value
+        slots = param('tray_slots', [-0.032, 0.6114, 0.0553, -0.032, 0.5416, 0.0553]).value
         self.rack_bays = [bays[i:i + 3] for i in range(0, len(bays), 3)]
         self.tray_slots = [slots[i:i + 3] for i in range(0, len(slots), 3)]  # with the robot at station_x
         self.station_x = param('station_x', 0.65).value  # must match amr_driver's station_x
@@ -92,7 +95,7 @@ class BatterySwapNode(Node):
         self.grasp_depth = param('grasp_depth', 0.03).value  # fingertips this far below a pack's top
         # ...but never closer than this to whatever the pack sits on (short packs get a shallower grab)
         self.fingertip_clearance = param('fingertip_clearance', 0.012).value
-        self.pack_height = param('pack_height', 0.04).value  # battery pack height (sim: 4 cm cubes)
+        self.pack_height = param('pack_height', 0.03175).value  # printed pack: 101.6 x 31.75 x 31.75 mm
         self.hover = param('hover', 0.10).value  # approach height above a pack's top
         self.release_gap = param('release_gap', 0.003).value  # let go this far above the seat
         self.velocity_scaling = param('velocity_scaling', 0.3).value  # fraction of max joint speed
@@ -100,7 +103,9 @@ class BatterySwapNode(Node):
         self.stop_timeout = param('stop_timeout', 120.0).value  # s to wait for STOPPED after READY
         # Gripper turn about vertical, in degrees. 0 = the fingers close along the lane (base_link x),
         # 90 = across it (y). Turn it when a pack is longer along the lane than the gripper opens (50 mm).
-        yaw = math.radians(param('grip_yaw', 0.0).value)
+        # 90 for the printed packs: they're 101.6 mm long along the lane, so close across the 31.75 mm side.
+        self.grip_yaw = math.radians(param('grip_yaw', 90.0).value)
+        yaw = self.grip_yaw
         self.grip_quat = (-math.sin(yaw / 2), math.cos(yaw / 2), 0.0, 0.0)  # pointing down, turned by yaw
 
         # ---- moving mode: swap while the TurtleBot drives past (amr_driver stop_at_station:=false) ----
@@ -111,6 +116,14 @@ class BatterySwapNode(Node):
         self.shift_time = param('shift_time', 1.0).value  # s from one slot over to the other
         self.gripper_time = param('gripper_time', 1.2).value  # s held still (on the tray) to open or close
         self.max_track_error = param('max_track_error', 0.01).value  # m: abort if odom strays from the prediction
+        # The camera corrects odom's guess of the tray: while waiting, it looks look_ahead up the lane (where
+        # the TurtleBot comes from) and a block_detector set to the plate's height reports the dead pack on
+        # tray_pose_topic. Odom alone isn't enough: the robot's heading drifts and the packs can slide.
+        self.look_ahead = param('look_ahead', 0.35).value  # m up the lane from the station's tray
+        self.measure_timeout = param('measure_timeout', 8.0).value  # s to get a steady look at the dead pack
+        self.max_tray_offset = param('max_tray_offset', 0.06).value  # m: a bigger correction = saw something else
+        self.max_reach_x = param('max_reach_x', 0.25).value  # base_link x the arm can still follow the tray to
+        self.tray_offset = (0.0, 0.0, 0.0)  # measured tray minus odom's guess (x, y, top)
 
         # ---- one_spot mode: find the pack on the TurtleBot with the camera ----
         self.swap_mode = param('swap_mode', 'two_slot').value  # 'two_slot' or 'one_spot'
@@ -118,8 +131,9 @@ class BatterySwapNode(Node):
         # Empty = the middle of tray_slots.
         self.look_at = list(param('look_at', [0.0]).value)
         self.look_height = param('look_height', 0.30).value  # flange this high above the pack's top
-        self.camera_offset = list(param('camera_offset', [0.025, 0.13]).value)  # camera vs flange, base_link
+        self.camera_offset = list(param('camera_offset', [0.025, 0.13]).value)  # camera vs flange, base_link, grip_yaw 0
         self.robot_readings = []  # recent (x, y, top) of the pack on the TurtleBot
+        self.tray_seen = []  # moving mode: (camera time, x, y, top) of the pack on the TurtleBot, newest last
         self.create_subscription(PointStamped, param('tray_pose_topic', '/tray_cube_pose').value,
                                  self.robot_pack_callback, 10)
 
@@ -160,6 +174,9 @@ class BatterySwapNode(Node):
 
     def robot_pack_callback(self, msg: PointStamped):
         self.robot_readings = (self.robot_readings + [(msg.point.x, msg.point.y, msg.point.z)])[-5:]
+        # When the camera took it (the camera is on this computer, so its clock matches ours)
+        t = rclpy.time.Time.from_msg(msg.header.stamp).nanoseconds * 1e-9 or self.now()
+        self.tray_seen = (self.tray_seen + [(t, msg.point.x, msg.point.y, msg.point.z)])[-30:]
 
     def odom_callback(self, msg: Odometry):
         self.odom_x = msg.pose.pose.position.x
@@ -318,8 +335,9 @@ class BatterySwapNode(Node):
             lx = sum(s[0] for s in self.tray_slots) / len(self.tray_slots)
             ly = sum(s[1] for s in self.tray_slots) / len(self.tray_slots)
         top_guess = max(s[2] for s in self.tray_slots)
-        # Flange so the camera (camera_offset from the flange) is right above the spot
-        if not self.move_to(lx - self.camera_offset[0], ly - self.camera_offset[1],
+        # Flange so the camera is right above the spot
+        cx, cy = self.camera_offset_now()
+        if not self.move_to(lx - cx, ly - cy,
                             top_guess + self.look_height + self.fingertip_length):
             self.get_logger().error('Could not move the camera over the parking spot')
             return None
@@ -361,12 +379,12 @@ class BatterySwapNode(Node):
         if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
             return False
         self.rack[bay] = 'empty'
-        watch = self.station_watch_point()
+        watch = self.moving_watch_point()
         if not self.move_to(*watch):
             return self.put_back(bay)
         self.say('READY')
 
-        # 2) The TurtleBot is on its way: measure how fast it's coming
+        # 2) The TurtleBot is on its way: measure how fast it's coming, then where the dead pack really is
         if not self.wait_for_message('ARRIVING', self.arrive_timeout):
             self.get_logger().warn(f'No ARRIVING within {self.arrive_timeout:.0f} s')
             return self.put_back(bay)
@@ -376,9 +394,12 @@ class BatterySwapNode(Node):
             return self.put_back(bay)
         self.get_logger().info(f'TurtleBot at odom x {motion[1]:.3f}, coming at {motion[2] * 100:.1f} cm/s')
 
-        # 3) Plan the whole ride-along, then check the prediction still holds just before starting
         empty = self.tray.index('empty')
         full = 1 - empty
+        if not self.measure_tray(motion, full):
+            return self.put_back(bay)
+
+        # 3) Plan the whole ride-along, then check the prediction still holds just before starting
         plan = self.moving_plan(motion, watch, empty, full)
         traj = None if plan is None else self.timed_trajectory(plan[1], plan[0])
         if traj is None:
@@ -448,11 +469,56 @@ class BatterySwapNode(Node):
             last = motion
         return None
 
+    def camera_offset_now(self):
+        """Where the camera is from the flange (base_link x, y), turned with the gripper (grip_yaw)."""
+        c, s = math.cos(self.grip_yaw), math.sin(self.grip_yaw)
+        ox, oy = self.camera_offset
+        return c * ox - s * oy, s * ox + c * oy
+
+    def moving_watch_point(self):
+        """Flange spot to wait at in moving mode, holding the charged pack: high over the lane, with the
+        camera look_ahead up the lane from the station's tray so it sees the dead pack coming."""
+        xs, ys, tops = zip(*self.tray_slots)
+        cx, cy = self.camera_offset_now()
+        return (sum(xs) / len(xs) - self.look_ahead - cx, sum(ys) / len(ys) - cy,
+                max(tops) + 2 * self.hover + self.fingertip_length)
+
+    def measure_tray(self, motion, slot):
+        """Correct odom's guess of the tray with the camera. Each /tray_cube_pose reading (the dead pack in
+        `slot`) is compared with where odom says that slot was when the camera saw it; 5 readings in a
+        row that agree within 5 mm set self.tray_offset. False if that doesn't happen in time."""
+        self.tray_offset = (0.0, 0.0, 0.0)
+        self.tray_seen = []
+        deadline = time.time() + self.measure_timeout
+        while time.time() < deadline and rclpy.ok():
+            offsets = []
+            for t, x, y, top in self.tray_seen:
+                sx, sy, stop = self.slots_at(t, motion)[slot]
+                offsets.append((x - sx, y - sy, top - stop))
+            if len(offsets) >= 5:
+                last = np.array(offsets[-5:])
+                if np.ptp(last[:, :2], axis=0).max() < 0.005:
+                    dx, dy, dz = (float(v) for v in last.mean(axis=0))
+                    self.get_logger().info(f'Camera: dead pack is {dx * 1000:+.0f} mm along the lane, '
+                                           f'{dy * 1000:+.0f} mm across, {dz * 1000:+.0f} mm up from odom\'s guess')
+                    if max(abs(dx), abs(dy), abs(dz)) > self.max_tray_offset:
+                        self.get_logger().error('That is too far off to be the dead pack: check the tray '
+                                                'block_detector (heights) and tray_slots')
+                        return False
+                    self.tray_offset = (dx, dy, dz)
+                    return True
+            time.sleep(0.05)
+        self.get_logger().error(f'No steady look at the dead pack within {self.measure_timeout:.0f} s. Is the '
+                                'tray block_detector running (remapped to /tray_cube_pose, max_size 0.12)?')
+        return False
+
     def slots_at(self, t, motion):
-        """Tray slot pack tops (base_link) at time t, if the TurtleBot keeps going at the same speed."""
+        """Tray slot pack tops (base_link) at time t, if the TurtleBot keeps going at the same speed,
+        corrected by what the camera measured (tray_offset)."""
         t0, x0, v = motion
         shift = x0 + v * (t - t0) - self.station_x  # it drives toward base_link +x
-        return [(x + shift, y, top) for x, y, top in self.tray_slots]
+        dx, dy, dz = self.tray_offset
+        return [(x + shift + dx, y + dy, top + dz) for x, y, top in self.tray_slots]
 
     def moving_plan(self, motion, start, empty, full):
         """The ride-along as flange waypoints: (start time, [(t, xyz), ...], [(t, close?), ...]).
@@ -492,8 +558,17 @@ class BatterySwapNode(Node):
         busy = sum(seconds for seconds, *_ in on_tray)
         t0, x0, v = motion
         t_on = t0 + (self.station_x - x0) / v - busy / 2  # onto the tray, half the work before the station
+        earliest = self.now() + 0.8 + self.transit_time  # leave time to solve the IK and start
+        if t_on < earliest:
+            self.get_logger().warn(f'Starting {earliest - t_on:.1f} s later than planned (the measurement ran late)')
+            t_on = earliest
         t_start = t_on - self.transit_time
         t_off = t_on + busy
+        last_x = max(s[0] for s in self.slots_at(t_off, motion))
+        if last_x > self.max_reach_x:
+            self.get_logger().error(f'The tray would be at x {last_x:.3f} by the end, past max_reach_x '
+                                    f'{self.max_reach_x:.2f}: too late to swap this pass')
+            return None
         # Off the tray: stop riding along and rise to a fixed point above where the slot was
         leave = still(over(full, 2 * H)(t_off))
         segments = ([(self.transit_time, still(start), over(empty, H), None)] + on_tray +

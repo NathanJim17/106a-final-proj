@@ -49,36 +49,26 @@
       <attach model="turtlebot" body="base_footprint" prefix="tb_"/>
     </frame>
 
-    <!-- Battery packs (4 cm cubes, named pack_* so /cube_pose ignores them).
-         Green = charged, red = the TurtleBot's current pack, which is low. -->
+    <!-- Battery packs, as printed: 101.6 x 31.75 x 31.75 mm (4 x 1.25 x 1.25 in), long side along the
+         lane (named pack_* so /cube_pose ignores them). Green = charged, red = the TurtleBot's current
+         pack, which is low. The gripper turns 90 deg (grip_yaw) to close across the 31.75 mm side. -->
     <!-- In tray slot 0, on the robot's left. Driving toward base_link +x, its left is the side AWAY
-         from the arm: base_link y 0.635. Slot 1 (near the arm, y 0.565) starts empty. -->
-    <body name="pack_tb" pos="0.682 -0.635 0.051"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.85 0.2 0.2 1"/></body>
+         from the arm: base_link y 0.611. Slot 1 (near the arm, y 0.542) starts empty. -->
+    <body name="pack_tb" pos="0.682 -0.6114 0.0394"><freejoint/><geom type="box" size="0.0508 0.015875 0.015875" mass="0.1" rgba="0.85 0.2 0.2 1"/></body>
 
-    <!-- Charging rack, close to the table's near edge and parallel to the lane, so it stays well out
-         of the TurtleBot's way (rack y 0.325 to 0.395, robot from 0.51). 3 bays in a row along the
-         table, one always empty. The fingers close along the row, so the bays are 10 cm apart: an
-         open finger stays 2 cm clear of the next pack. Each bay is a pocket: 12 mm rails on the sides
-         the fingers don't use, 4 mm stops on the finger sides (the fingertips stop 1 cm above the
-         floor, so they clear the stops). Bays at base_link (-0.25 / -0.35 / -0.45, 0.36), kept away from the parked TurtleBot's MoveIt box, pack tops
-         at base_link z -0.13. -->
+    <!-- Charging rack: a flat pad close to the table's near edge and parallel to the lane, so it stays
+         out of the TurtleBot's way (rack y 0.325 to 0.395, robot from 0.51). 3 bays in a row along the
+         table, 14 cm apart (packs are 10.2 cm long), one always empty. Bays at base_link (-0.21 / -0.35 /
+         -0.49, 0.36), pack tops at base_link z -0.138. -->
     <body name="rack" pos="0.35 -0.36 -0.19">
-      <geom name="rack_base" type="box" pos="0 0 0.01" size="0.135 0.035 0.01" rgba="0.25 0.25 0.28 1"/>
-      <geom name="rack_rail_0" type="box" pos="0 0.0325 0.026" size="0.135 0.002 0.006" rgba="0.35 0.35 0.4 1"/>
-      <geom name="rack_rail_1" type="box" pos="0 -0.0325 0.026" size="0.135 0.002 0.006" rgba="0.35 0.35 0.4 1"/>
-      <geom name="rack_stop_0" type="box" pos="-0.13 0 0.022" size="0.002 0.035 0.002" rgba="0.35 0.35 0.4 1"/>
-      <geom name="rack_stop_1" type="box" pos="-0.07 0 0.022" size="0.002 0.035 0.002" rgba="0.35 0.35 0.4 1"/>
-      <geom name="rack_stop_2" type="box" pos="-0.03 0 0.022" size="0.002 0.035 0.002" rgba="0.35 0.35 0.4 1"/>
-      <geom name="rack_stop_3" type="box" pos="0.03 0 0.022" size="0.002 0.035 0.002" rgba="0.35 0.35 0.4 1"/>
-      <geom name="rack_stop_4" type="box" pos="0.07 0 0.022" size="0.002 0.035 0.002" rgba="0.35 0.35 0.4 1"/>
-      <geom name="rack_stop_5" type="box" pos="0.13 0 0.022" size="0.002 0.035 0.002" rgba="0.35 0.35 0.4 1"/>
-      <site name="rack_bay_0" pos="-0.10 0 0.02" size="0.005" group="4"/>
+      <geom name="rack_base" type="box" pos="0 0 0.01" size="0.20 0.035 0.01" rgba="0.25 0.25 0.28 1"/>
+      <site name="rack_bay_0" pos="-0.14 0 0.02" size="0.005" group="4"/>
       <site name="rack_bay_1" pos="0 0 0.02" size="0.005" group="4"/>
-      <site name="rack_bay_2" pos="0.10 0 0.02" size="0.005" group="4"/>
+      <site name="rack_bay_2" pos="0.14 0 0.02" size="0.005" group="4"/>
     </body>
     <!-- Bays 0 and 1 hold charged packs, bay 2 (farthest from the arm's center) is the empty one -->
-    <body name="pack_0" pos="0.25 -0.36 -0.15"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
-    <body name="pack_1" pos="0.35 -0.36 -0.15"><freejoint/><geom type="box" size="0.02 0.02 0.02" mass="0.05" rgba="0.2 0.8 0.2 1"/></body>
+    <body name="pack_0" pos="0.21 -0.36 -0.1541"><freejoint/><geom type="box" size="0.0508 0.015875 0.015875" mass="0.1" rgba="0.2 0.8 0.2 1"/></body>
+    <body name="pack_1" pos="0.35 -0.36 -0.1541"><freejoint/><geom type="box" size="0.0508 0.015875 0.015875" mass="0.1" rgba="0.2 0.8 0.2 1"/></body>
 
     <!-- Blocks left over from the sorting demo (pick_node), kept out of the lane: 4 cm cubes at
          base_link x 0.25 to 0.45, y 0.33 to 0.45. The bridge's /cube_pose needs at least one block_*.

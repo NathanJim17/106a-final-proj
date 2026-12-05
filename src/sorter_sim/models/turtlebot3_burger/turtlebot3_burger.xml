@@ -43,31 +43,27 @@
       <geom class="collision" type="box" pos="-0.032 0 0.080" size="0.07 0.07 0.0715" mass="0.9"/>
       <geom class="collision" type="cylinder" pos="-0.017 0 0.1755" size="0.055 0.01575" mass="0.11"/>
 
-      <!-- Item plate on four thin standoffs, 2.4 cm above the top of the LiDAR so it never
-           cuts the scan plane. The posts sit ~8 cm from the LiDAR, inside its 12 cm minimum
-           range, so they only leave thin blind wedges instead of fake obstacles. -->
-      <geom class="visual" type="cylinder" pos="0.023 0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
-      <geom class="visual" type="cylinder" pos="0.023 -0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
-      <geom class="visual" type="cylinder" pos="-0.087 0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
-      <geom class="visual" type="cylinder" pos="-0.087 -0.055 0.185" size="0.003 0.03" rgba="0.8 0.8 0.8 1"/>
-      <geom name="plate" type="box" pos="-0.032 0 0.2175" size="0.07 0.07 0.0025" mass="0.05"
+      <!-- 3D-printed battery plate (from the team's STLs, 12/5). Four 17 x 17 mm legs, 56 mm tall, on
+           the top deck at the corners of a 72 mm square around the LiDAR, under a flat 143.5 x 127 x
+           5 mm plate. Plate top = deck + 61 mm (deck taken as the top of the base box, z 0.1515; CHECK
+           in the lab). The plate is off-center: it reaches 87 mm toward the robot's right (-y, the
+           side facing the arm) and 40 mm to its left. -->
+      <geom name="plate_leg_0" type="box" pos="0.004 0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
+      <geom name="plate_leg_1" type="box" pos="0.004 -0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
+      <geom name="plate_leg_2" type="box" pos="-0.068 0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
+      <geom name="plate_leg_3" type="box" pos="-0.068 -0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
+      <geom name="plate" type="box" pos="-0.032 -0.0235 0.21" size="0.07175 0.0635 0.0025" mass="0.08"
         rgba="0.9 0.9 0.9 1"/>
 
-      <!-- Two-slot tray on the plate, slots side by side across the robot (the gripper's fingers
-           close along the lane, so the slots can't be one behind the other). Slot 0 is on the
-           robot's left (+y), slot 1 on its right. Rails along x on the non-finger sides, 4 mm stops
-           on the finger sides. -->
-      <geom name="tray_rail_0" type="box" pos="-0.032 0.068 0.226" size="0.06 0.002 0.006" mass="0.005" rgba="0.3 0.5 0.8 1"/>
-      <geom name="tray_rail_1" type="box" pos="-0.032 0 0.226" size="0.06 0.002 0.006" mass="0.005" rgba="0.3 0.5 0.8 1"/>
-      <geom name="tray_rail_2" type="box" pos="-0.032 -0.068 0.226" size="0.06 0.002 0.006" mass="0.005" rgba="0.3 0.5 0.8 1"/>
-      <geom name="tray_stop_0" type="box" pos="-0.002 0 0.222" size="0.002 0.068 0.002" mass="0.002" rgba="0.3 0.5 0.8 1"/>
-      <geom name="tray_stop_1" type="box" pos="-0.062 0 0.222" size="0.002 0.068 0.002" mass="0.002" rgba="0.3 0.5 0.8 1"/>
-      <site name="tray_slot_0" pos="-0.032 0.035 0.220" size="0.005" group="4"/>
-      <site name="tray_slot_1" pos="-0.032 -0.035 0.220" size="0.005" group="4"/>
+      <!-- Two battery spots on the flat plate, side by side across the robot, 70 mm apart (no pockets:
+           the packs just sit there, long side along the lane). Slot 0 on the robot's left (away from
+           the arm), slot 1 on its right (toward the arm). -->
+      <site name="tray_slot_0" pos="-0.032 0.0114 0.2125" size="0.005" group="4"/>
+      <site name="tray_slot_1" pos="-0.032 -0.0584 0.2125" size="0.005" group="4"/>
 
-      <!-- Where the LiDAR measures from (URDF base_scan) and the plate's top-center (items sit here) -->
+      <!-- Where the LiDAR measures from (URDF base_scan) and the plate's top-center -->
       <site name="scan" pos="-0.032 0 0.182" size="0.005" group="4"/>
-      <site name="plate_top" pos="-0.032 0 0.220" size="0.005" group="4"/>
+      <site name="plate_top" pos="-0.032 -0.0235 0.2125" size="0.005" group="4"/>
     </body>
   </worldbody>
 

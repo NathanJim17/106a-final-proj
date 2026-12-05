@@ -21,16 +21,17 @@ world_obstacles:
     size: [4.0, 4.0, 0.02]
     center: [0.0, 0.0, -0.93]
 
-  # Battery rack base, parallel to the lane (the rails and packs are left out: the fingertips go between them)
+  # Battery rack pad, parallel to the lane (the packs are left out: the fingertips go beside them)
   - id: rack
-    size: [0.27, 0.07, 0.02]
+    size: [0.40, 0.07, 0.02]
     center: [0.35, -0.36, -0.18]
 
-  # TurtleBot parked at the station (odom x 0.65, right in front of the arm), up to its plate top.
+  # TurtleBot parked at the station (odom x 0.65, right in front of the arm), up to its plate top
+  # (deck + 61 mm legs and plate = 0.2125 m above the table).
   # Only there while it's stopped, but keeping it always is harmless: nothing else happens there.
   - id: turtlebot_at_station
-    size: [0.15, 0.18, 0.22]
-    center: [0.032, -0.60, -0.079]
+    size: [0.15, 0.18, 0.2125]
+    center: [0.032, -0.60, -0.0828]
 
   # Lab obstacles (from planning/config/obstacles.yaml, converted from base_link)
   - id: wall
