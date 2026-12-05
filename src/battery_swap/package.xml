@@ -21,6 +21,7 @@
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>perception</exec_depend>
   <exec_depend>planning</exec_depend>
   <exec_depend>realsense2_camera</exec_depend>
   <exec_depend>ros2_aruco</exec_depend>

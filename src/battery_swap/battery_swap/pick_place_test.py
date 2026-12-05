@@ -3,20 +3,27 @@
 Uses the battery_swap node's own pick(), place(), move_to() and gripper code, so this checks
 exactly the moves the swap will make: open, move above, straight down, close, straight up, ...
 
-Picks the block at pick_xy, puts it at place_xy, then (round_trip) brings it back and tucks.
-All positions are base_link; block_top is the z of the block's TOP face. The table top is about
-z -0.19 in base_link, so a 4 cm block's top is about -0.15.
+Finds the block with the camera (/cube_pose from perception's block_detector: the center of the
+block's top face), picks it, puts it down place_offset away, then (round_trip) brings it back and
+tucks. All positions are base_link.
 
-First run on the real arm: hover_only:=true moves above each spot without going down, so you
-can check the fingers line up with the block before trusting the descent.
+Without the camera (use_camera:=false) it goes to pick_xy, and block_top is the z of the block's top
+face: the table top is about z -0.19 in base_link, so -0.19 + the block's height (-0.15 for 4 cm).
 
-  ros2 run battery_swap pick_place_test --ros-args -p hover_only:=true
-  ros2 run battery_swap pick_place_test --ros-args -p pick_xy:="[0.25, 0.36]" -p place_xy:="[0.15, 0.40]"
+  First run on the real arm, only moves above the block and the drop spot:
+    ros2 run battery_swap pick_place_test --ros-args -p hover_only:=true
+  Then for real:
+    ros2 run battery_swap pick_place_test
+  Without the camera, at a spot you give:
+    ros2 run battery_swap pick_place_test --ros-args -p use_camera:=false -p pick_xy:="[0.25, 0.36]"
 """
 import threading
+import time
 
+import numpy as np
 import rclpy
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
+from geometry_msgs.msg import PointStamped
 
 from battery_swap.main import BatterySwapNode
 
@@ -25,23 +32,51 @@ class PickPlaceTest(BatterySwapNode):
     def __init__(self):
         super().__init__()
         param = self.declare_parameter
-        # Defaults: block_0 in the sim, and a clear spot next to it
-        self.pick_xy = list(param('pick_xy', [0.25, 0.36]).value)
-        self.place_xy = list(param('place_xy', [0.15, 0.40]).value)
-        self.block_top = param('block_top', -0.149).value
+        self.use_camera = param('use_camera', True).value  # block x, y and top from /cube_pose
+        self.pick_xy = list(param('pick_xy', [0.25, 0.36]).value)  # used when use_camera is false
+        self.block_top = param('block_top', -0.15).value  # used when use_camera is false
+        self.place_offset = list(param('place_offset', [-0.10, 0.0]).value)  # drop spot = block + this
         self.round_trip = param('round_trip', True).value
         self.hover_only = param('hover_only', False).value
+        self.camera_timeout = param('camera_timeout', 15.0).value  # s to wait for a steady block reading
+
+        self.cube_readings = []  # recent /cube_pose (x, y, top z), newest last
+        self.create_subscription(PointStamped, '/cube_pose', self.cube_callback, 10)
         self.done = threading.Event()
+
+    def cube_callback(self, msg: PointStamped):
+        if msg.header.frame_id not in ('base_link', ''):
+            self.get_logger().warn(f'/cube_pose is in {msg.header.frame_id}, expected base_link',
+                                   throttle_duration_sec=5.0)
+            return
+        self.cube_readings = (self.cube_readings + [(msg.point.x, msg.point.y, msg.point.z)])[-5:]
+
+    def find_block(self):
+        """Block (x, y, top z) from the camera: the average of 5 readings in a row that agree within 5 mm.
+
+        Called with the arm still (tucked), so the readings aren't smeared by motion.
+        """
+        self.cube_readings = []  # drop anything seen while the arm was moving
+        self.get_logger().info('Looking for the block on /cube_pose...')
+        deadline = time.time() + self.camera_timeout
+        while time.time() < deadline and rclpy.ok():
+            readings = np.array(self.cube_readings)
+            if len(readings) == 5 and np.ptp(readings, axis=0).max() < 0.005:
+                x, y, top = readings.mean(axis=0)
+                self.get_logger().info(f'Block at ({x:.3f}, {y:.3f}), top z {top:.3f}')
+                return [float(x), float(y), float(top)]
+            time.sleep(0.1)
+        self.get_logger().error(
+            f'No steady block reading within {self.camera_timeout:.0f} s. Is block_detector running, and '
+            'does `ros2 topic echo /cube_pose` show the block?')
+        return None
 
     def run(self):
         """Replaces the swap loop: one test, then exit."""
         try:
             while self.joint_state is None and rclpy.ok():
-                self.done.wait(0.1)
+                time.sleep(0.1)
             self.gripper_cli.wait_for_service()
-            self.get_logger().info(
-                f'Pick at {self.pick_xy}, place at {self.place_xy}, block top z {self.block_top}'
-                + (' (HOVER ONLY)' if self.hover_only else ''))
             ok = self.go_tuck() and self.test()
             self.go_tuck()
             self.get_logger().info('TEST PASSED' if ok else 'TEST FAILED')
@@ -49,8 +84,13 @@ class PickPlaceTest(BatterySwapNode):
             self.done.set()
 
     def test(self):
-        a = (*self.pick_xy, self.block_top)
-        b = (*self.place_xy, self.block_top)
+        a = self.find_block() if self.use_camera else (*self.pick_xy, self.block_top)
+        if a is None:
+            return False
+        b = (a[0] + self.place_offset[0], a[1] + self.place_offset[1], a[2])
+        self.get_logger().info(
+            f'Pick at ({a[0]:.3f}, {a[1]:.3f}), place at ({b[0]:.3f}, {b[1]:.3f}), block top z {a[2]:.3f}'
+            + (' (HOVER ONLY)' if self.hover_only else ''))
         if self.hover_only:
             above = self.hover + self.fingertip_length
             return all(self.move_to(x, y, top + above) for x, y, top in (a, b))

@@ -21,6 +21,7 @@ setup(
     entry_points={
         'console_scripts': [
             'process_pointcloud = perception.process_pointcloud:main',
+            'block_detector = perception.block_detector:main',
             'interactive_plane = perception.interactive_plane:main',
             'hsv_tuner = perception.hsv_tuner:main',
         ],
