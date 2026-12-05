@@ -148,7 +148,7 @@ class IKPlanner(Node):
         result = future.result()
         if result is None or result.fraction < 0.99:  # fraction = how much of the line it could do
             self.get_logger().error('Straight-line plan failed' +
-                                    ('' if result is None else f' ({result.fraction:.0%} of the way)'))
+                                    ('' if result is None else f' ({result.fraction:.0%} of the way, {result.error_code=})'))
             return None
         return result.solution.joint_trajectory
 
