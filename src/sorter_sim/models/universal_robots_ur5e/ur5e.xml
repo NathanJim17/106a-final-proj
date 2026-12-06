@@ -1,7 +1,9 @@
 <mujoco model="ur5e">
   <compiler angle="radian" meshdir="assets" autolimits="true"/>
 
-  <option integrator="implicitfast"/>
+  <!-- Elliptic friction cones + impratio 10: MuJoCo's recommended setting for grasping; without it a
+       held pack slowly slides down between the fingers (~13 mm in 20 s) -->
+  <option integrator="implicitfast" cone="elliptic" impratio="10"/>
 
   <default>
     <default class="ur5e">

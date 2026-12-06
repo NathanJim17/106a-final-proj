@@ -77,6 +77,10 @@ class MujocoBridge(Node):
         self.qpos_idx = [self.model.joint(j).qposadr[0] for j in JOINTS]
         self.qvel_idx = [self.model.joint(j).dofadr[0] for j in JOINTS]  # where each joint's speed lives in data.qvel
         self.act_idx = [self.model.actuator(j.replace("_joint", "")).id for j in JOINTS]
+        # kd/kp of each arm motor: how far ahead to aim so a moving joint doesn't lag
+        self.lead = [-self.model.actuator_biasprm[a][2] / self.model.actuator_gainprm[a][0] for a in self.act_idx]
+        # The arm's joints, for gravity compensation (a real UR holds its pose without sagging)
+        self.arm_dofs = [self.model.joint(j).dofadr[0] for j in JOINTS]
 
         # Start at the home pose and tell motors to hold it
         self.data.qpos[self.qpos_idx] = HOME
@@ -278,6 +282,11 @@ class MujocoBridge(Node):
         order = [traj.joint_names.index(joint) for joint in JOINTS] # Map each joint in JOINTS to its index in the trajectory
         times = [p.time_from_start.sec + p.time_from_start.nanosec * 1e-9 for p in traj.points]
         targets = [[p.positions[i] for i in order] for p in traj.points]
+        # Joint speeds along the path: from the trajectory if it has them, else from the positions
+        if all(len(p.velocities) == len(JOINTS) for p in traj.points):
+            speeds = [[p.velocities[i] for i in order] for p in traj.points]
+        else:
+            speeds = None
 
         # Start from the current joint positions unless the trajectory already starts at t = 0
         if times[0] > 0.0:
@@ -285,7 +294,11 @@ class MujocoBridge(Node):
                 now = [float(self.data.qpos[i]) for i in self.qpos_idx]
             times.insert(0, 0.0)
             targets.insert(0, now)
+            if speeds is not None:
+                speeds.insert(0, [0.0] * len(JOINTS))
         targets = np.array(targets) # shape: (num_points, 6)
+        speeds = np.gradient(targets, times, axis=0) if speeds is None and len(times) > 1 else (
+            np.zeros_like(targets) if speeds is None else np.array(speeds))
         self.get_logger().info(f"Executing trajectory with {len(times)} points over {times[-1]:.2f} seconds")
 
         result = FollowJointTrajectory.Result()
@@ -299,7 +312,10 @@ class MujocoBridge(Node):
                 return result 
 
             # Linearly interpolate between the two points around time t, joint by joint
-            command = [np.interp(t, times, targets[:, i]) for i in range(len(JOINTS))]
+            # The motors push back on any joint speed (bias -kd*qdot), so a moving arm would trail its
+            # target by kd/kp (0.2 s). A real UR follows the trajectory's speeds too: add kd/kp * speed.
+            command = [np.interp(t, times, targets[:, i]) + self.lead[i] * np.interp(t, times, speeds[:, i])
+                       for i in range(len(JOINTS))]
             with self.lock:
                 self.data.ctrl[self.act_idx] = command
             time.sleep(0.005)
@@ -329,6 +345,9 @@ class MujocoBridge(Node):
                     steps = 0
                     while self.data.time < target and steps < 100:
                         self.drive_turtlebot()
+                        # Gravity compensation: the motors only fix position errors (a real UR's controller
+                        # cancels the arm's weight; without this the sim arm sags several mm)
+                        self.data.qfrc_applied[self.arm_dofs] = self.data.qfrc_bias[self.arm_dofs]
                         mujoco.mj_step(self.model, self.data)  # Advance the simulation by one timestep
                         steps += 1
                     viewer.sync()
