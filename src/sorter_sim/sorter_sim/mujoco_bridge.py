@@ -21,8 +21,9 @@ from rclpy.callback_groups import ReentrantCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
 from control_msgs.action import FollowJointTrajectory
 from std_srvs.srv import Trigger
-from geometry_msgs.msg import PointStamped, Twist
+from geometry_msgs.msg import PointStamped, Twist, TransformStamped
 from nav_msgs.msg import Odometry
+from tf2_ros import TransformBroadcaster
 
 # UR Joint Names
 JOINTS = [
@@ -40,6 +41,7 @@ HOME = [4.7296, -1.8401, -1.4291, -1.4021, 1.5817, -3.1329]
 # Gripper: the Hand-E's single actuator takes 0 (fully open) to 255 (fully closed)
 GRIPPER_ACTUATOR = "gripper_fingers_actuator"
 GRIPPER_OPEN = 0.0
+TAG_ID = 5  # same as battery_swap's tag_id
 GRIPPER_CLOSED = 255.0
 GRIPPER_SETTLE_SEC = 1.0  # how long the fingers take to finish moving
 
@@ -133,6 +135,12 @@ class MujocoBridge(Node):
         self.tray_pose_publisher = self.create_publisher(PointStamped, "tray_cube_pose", 10)
         self.create_timer(1 / 15, self.publish_tray_pose, callback_group=self.callback_group)
 
+        # Stand-in for the camera seeing the ArUco tag on the plate: TF base_link -> ar_marker_5 at the
+        # plate's top-center (midway between the two slots). Unlike the pack, the tag can't slide.
+        self.tag_site = self.model.site("tb_plate_top").id
+        self.tag_broadcaster = TransformBroadcaster(self)
+        self.create_timer(1 / 15, self.publish_tray_tag, callback_group=self.callback_group)
+
     def on_cmd_vel(self, msg):
         """Store the latest drive command. A differential drive only uses linear.x and angular.z."""
         with self.lock:
@@ -208,6 +216,21 @@ class MujocoBridge(Node):
         msg.header.frame_id = "base_link"
         msg.point.x, msg.point.y, msg.point.z = float(x), float(y), float(top)
         self.tray_pose_publisher.publish(msg)
+
+    def publish_tray_tag(self):
+        """Stand-in for the camera seeing the ArUco tag on the plate: TF base_link -> ar_marker_5.
+        Position only (identity rotation): battery_swap only reads the translation."""
+        with self.lock:
+            pos = self.data.site_xpos[self.tag_site].copy()
+        t = TransformStamped()
+        t.header.stamp = self.get_clock().now().to_msg()
+        t.header.frame_id = "base_link"
+        t.child_frame_id = f"ar_marker_{TAG_ID}"
+        t.transform.translation.x = float(-pos[0])  # world -> base_link: flip x and y
+        t.transform.translation.y = float(-pos[1])
+        t.transform.translation.z = float(pos[2])
+        t.transform.rotation.w = 1.0
+        self.tag_broadcaster.sendTransform(t)
 
     def sim_time(self):
         """Seconds of simulated time so far (MuJoCo's clock, not the wall clock)."""

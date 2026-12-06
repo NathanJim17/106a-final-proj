@@ -30,8 +30,8 @@ world_obstacles:
   # (deck + 61 mm legs and plate = 0.2125 m above the table).
   # Only there while it's stopped, but keeping it always is harmless: nothing else happens there.
   - id: turtlebot_at_station
-    size: [0.15, 0.18, 0.2125]
-    center: [0.032, -0.60, -0.0828]
+    size: [0.15, 0.18, 0.2175]
+    center: [0.032, -0.60, -0.0813]
 
   # Lab obstacles (from planning/config/obstacles.yaml, converted from base_link)
   - id: wall

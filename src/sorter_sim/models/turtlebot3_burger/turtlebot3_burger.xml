@@ -44,7 +44,7 @@
       <geom class="collision" type="cylinder" pos="-0.017 0 0.1755" size="0.055 0.01575" mass="0.11"/>
 
       <!-- 3D-printed battery plate (from the team's STLs, 12/5). Four 17 x 17 mm legs, 56 mm tall, on
-           the top deck at the corners of a 72 mm square around the LiDAR, under a flat 143.5 x 127 x
+           the top deck at the corners of a 72 mm square around the LiDAR, under a 143.5 x 127 x
            5 mm plate. Plate top = deck + 61 mm (deck taken as the top of the base box, z 0.1515; CHECK
            in the lab). The plate is off-center: it reaches 87 mm toward the robot's right (-y, the
            side facing the arm) and 40 mm to its left. -->
@@ -55,8 +55,25 @@
       <geom name="plate" type="box" pos="-0.032 -0.0235 0.21" size="0.07175 0.0635 0.0025" mass="0.08"
         rgba="0.9 0.9 0.9 1"/>
 
-      <!-- Two battery spots on the flat plate, side by side across the robot, 70 mm apart (no pockets:
-           the packs just sit there, long side along the lane). Slot 0 on the robot's left (away from
+      <!-- 5 mm walls from the plate STL: a U-shaped cap at each end of each slot (pocket 114.4 x 39.4 mm,
+           pack 101.6 x 31.75 -> about 6 mm play lengthwise, 4 mm sideways). Square corners. -->
+      <!-- slot 0 (y 0.0114) -->
+      <geom name="wall_0_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 0.0114 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_0_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.033 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_0_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.0102 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_0_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 0.0114 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_0_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.033 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_0_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.0102 0.215" size="0.00575 0.0019 0.0025"/>
+      <!-- slot 1 (y -0.0584) -->
+      <geom name="wall_1_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 -0.0584 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_1_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.0368 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_1_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.08 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_1_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 -0.0584 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_1_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.0368 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_1_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.08 0.215" size="0.00575 0.0019 0.0025"/>
+
+      <!-- Two battery spots on the plate, side by side across the robot, 70 mm apart, each between two
+           wall caps (long side along the lane). Slot 0 on the robot's left (away from
            the arm), slot 1 on its right (toward the arm). -->
       <site name="tray_slot_0" pos="-0.032 0.0114 0.2125" size="0.005" group="4"/>
       <site name="tray_slot_1" pos="-0.032 -0.0584 0.2125" size="0.005" group="4"/>
