@@ -46,41 +46,41 @@
       <!-- 3D-printed battery plate (from the team's STLs, 12/5). Four 17 x 17 mm legs, 56 mm tall, on
            the top deck at the corners of a 72 mm square around the LiDAR, under a 143.5 x 127 x
            5 mm plate. Plate top = deck + 61 mm (deck taken as the top of the base box, z 0.1515; CHECK
-           in the lab). The plate is off-center: it reaches 87 mm toward the robot's right (-y, the
-           side facing the arm) and 40 mm to its left. -->
+           in the lab). The plate is off-center: it reaches 87 mm toward the robot's left (+y, away
+           from the arm) and 40 mm to its right, so it stays clear of the ArUco tag on the right side. -->
       <geom name="plate_leg_0" type="box" pos="0.004 0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
       <geom name="plate_leg_1" type="box" pos="0.004 -0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
       <geom name="plate_leg_2" type="box" pos="-0.068 0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
       <geom name="plate_leg_3" type="box" pos="-0.068 -0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
-      <geom name="plate" type="box" pos="-0.032 -0.0235 0.21" size="0.07175 0.0635 0.0025" mass="0.08"
+      <geom name="plate" type="box" pos="-0.032 0.0235 0.21" size="0.07175 0.0635 0.0025" mass="0.08"
         rgba="0.9 0.9 0.9 1"/>
 
       <!-- 5 mm walls from the plate STL: a U-shaped cap at each end of each slot (pocket 114.4 x 39.4 mm,
            pack 101.6 x 31.75 -> about 6 mm play lengthwise, 4 mm sideways). Square corners. -->
-      <!-- slot 0 (y 0.0114) -->
-      <geom name="wall_0_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 0.0114 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_0_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.033 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_0_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.0102 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_0_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 0.0114 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_0_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.033 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_0_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.0102 0.215" size="0.00575 0.0019 0.0025"/>
-      <!-- slot 1 (y -0.0584) -->
-      <geom name="wall_1_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 -0.0584 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_1_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.0368 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_1_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.08 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_1_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 -0.0584 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_1_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.0368 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_1_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.08 0.215" size="0.00575 0.0019 0.0025"/>
+      <!-- slot 0 (y 0.0584, away from the arm) -->
+      <geom name="wall_0_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 0.0584 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_0_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.0368 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_0_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.08 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_0_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 0.0584 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_0_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.0368 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_0_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.08 0.215" size="0.00575 0.0019 0.0025"/>
+      <!-- slot 1 (y -0.0114, toward the arm) -->
+      <geom name="wall_1_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 -0.0114 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_1_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.033 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_1_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.0102 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_1_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 -0.0114 0.215" size="0.0019 0.0235 0.0025"/>
+      <geom name="wall_1_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.033 0.215" size="0.00575 0.0019 0.0025"/>
+      <geom name="wall_1_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.0102 0.215" size="0.00575 0.0019 0.0025"/>
 
       <!-- Two battery spots on the plate, side by side across the robot, 70 mm apart, each between two
            wall caps (long side along the lane). Slot 0 on the robot's left (away from
            the arm), slot 1 on its right (toward the arm). -->
-      <site name="tray_slot_0" pos="-0.032 0.0114 0.2125" size="0.005" group="4"/>
-      <site name="tray_slot_1" pos="-0.032 -0.0584 0.2125" size="0.005" group="4"/>
+      <site name="tray_slot_0" pos="-0.032 0.0584 0.2125" size="0.005" group="4"/>
+      <site name="tray_slot_1" pos="-0.032 -0.0114 0.2125" size="0.005" group="4"/>
 
       <!-- Where the LiDAR measures from (URDF base_scan) and the plate's top-center -->
       <site name="scan" pos="-0.032 0 0.182" size="0.005" group="4"/>
-      <site name="plate_top" pos="-0.032 -0.0235 0.2125" size="0.005" group="4"/>
+      <site name="plate_top" pos="-0.032 0.0235 0.2125" size="0.005" group="4"/>
     </body>
   </worldbody>
 

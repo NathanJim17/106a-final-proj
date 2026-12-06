@@ -54,7 +54,7 @@
          pack, which is low. The gripper turns 90 deg (grip_yaw) to close across the 31.75 mm side. -->
     <!-- In tray slot 0, on the robot's left. Driving toward base_link +x, its left is the side AWAY
          from the arm: base_link y 0.611. Slot 1 (near the arm, y 0.542) starts empty. -->
-    <body name="pack_tb" pos="0.682 -0.6114 0.0394"><freejoint/><geom type="box" size="0.0508 0.015875 0.015875" mass="0.1" rgba="0.85 0.2 0.2 1"/></body>
+    <body name="pack_tb" pos="0.682 -0.6584 0.0394"><freejoint/><geom type="box" size="0.0508 0.015875 0.015875" mass="0.1" rgba="0.85 0.2 0.2 1"/></body>
 
     <!-- Charging rack: a flat pad close to the table's near edge and parallel to the lane, so it stays
          out of the TurtleBot's way (rack y 0.325 to 0.395, robot from 0.51). 3 bays in a row along the

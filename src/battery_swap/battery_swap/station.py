@@ -46,7 +46,7 @@ class BatterySwapNode(Node):
         # Defaults = the sim, with the printed plate and packs (12/5): rack bays 14 cm apart on the table,
         # tray slots 70 mm apart across the robot, plate top 21.25 cm above the table
         bays = param('rack_bays', [-0.21, 0.36, -0.138, -0.35, 0.36, -0.138, -0.49, 0.36, -0.138]).value
-        slots = param('tray_slots', [-0.032, 0.6114, 0.0553, -0.032, 0.5416, 0.0553]).value
+        slots = param('tray_slots', [-0.032, 0.6584, 0.0553, -0.032, 0.5886, 0.0553]).value
         self.rack_bays = [bays[i:i + 3] for i in range(0, len(bays), 3)]
         self.tray_slots = [slots[i:i + 3] for i in range(0, len(slots), 3)]  # with the robot at station_x
         self.station_x = param('station_x', 0.65).value  # must match amr_driver's station_x
