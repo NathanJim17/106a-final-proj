@@ -26,7 +26,7 @@ from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from geometry_msgs.msg import PointStamped
 from std_msgs.msg import Float32
 
-from battery_swap.main import BatterySwapNode
+from battery_swap.station import BatterySwapNode
 
 
 class PickPlaceTest(BatterySwapNode):

@@ -1,0 +1,108 @@
+"""Two-slot swap: the TurtleBot STOPS at the station and its tray has two pack slots (stop mode).
+
+One swap, from the arm's side:
+  1. Wait for "REQUEST" from the TurtleBot (/swap_request).
+  2. Pick a charged pack from the rack, move above the station, answer "READY".
+  3. Wait for "STOPPED": the TurtleBot is parked in front of the arm.
+  4. Find the tray: from the ArUco tag if the camera sees it, otherwise from tray_slots shifted by
+     how far past station_x the robot stopped (/odom).
+  5. "SWAPPING": put the charged pack in the tray's empty slot, pull the dead pack from the other.
+  6. Carry the dead pack over the rack's empty bay, THEN say "CLEAR" and "DONE". The TurtleBot drives
+     on under where the arm just was, so the arm has to be out of the way first.
+  7. Put the dead pack down, tuck, wait for the next request.
+If a move fails it says "FAILED" and tucks; the TurtleBot will ask again.
+"""
+import time
+
+from battery_swap.station import BatterySwapNode
+
+
+class TwoSlotSwap(BatterySwapNode):
+    def __init__(self):
+        super().__init__()
+        param = self.declare_parameter
+        # ---- ArUco tag on the TurtleBot: slot = tag position + offset (base_link x, y). Measure in lab ----
+        self.use_aruco = param('use_aruco', True).value
+        offsets = param('tag_to_slots', [0.0, 0.035, 0.0, -0.035]).value
+        self.tag_to_slots = [offsets[i:i + 2] for i in range(0, len(offsets), 2)]
+
+    def swap(self):
+        """One stop-mode swap. True once the TurtleBot has its charged pack."""
+        now = time.time()
+        ready = [b for b, state in enumerate(self.rack)
+                 if state == 'charged' or (state == 'charging' and now >= self.charged_since[b])]
+        if not ready or 'empty' not in self.rack or self.tray.count('empty') != 1:
+            self.get_logger().error(
+                f'Cannot swap with rack {self.rack} and tray {self.tray}: reset the packs by hand '
+                'and restart (or set rack_state / tray_state)')
+            return False
+        F, H = self.fingertip_length, self.hover
+
+        # 1) A charged pack in hand, waiting above the station
+        bay = min(ready, key=lambda b: self.charged_since[b])
+        if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
+            return False
+        self.rack[bay] = 'empty'
+        watch = self.station_watch_point()
+        if not self.move_to(*watch):
+            return self.put_back(bay)
+        self.say('READY')
+
+        # 2) TurtleBot parked in front of the arm
+        if not self.wait_for_message('STOPPED', self.stop_timeout):
+            self.get_logger().warn(f'No STOPPED within {self.stop_timeout:.0f} s')
+            return self.put_back(bay)
+        slots = self.find_tray()
+        empty = self.tray.index('empty')
+        full = 1 - empty
+
+        # 3) Charged pack in, dead pack out
+        self.say('SWAPPING')
+        if not self.place(*slots[empty], 'charged pack into tray slot %d' % empty):
+            return False
+        self.tray[empty] = 'full'
+        if not self.pick(*slots[full], 'dead pack from tray slot %d' % full):
+            return False
+        self.tray[full] = 'empty'
+
+        # 4) Out of the TurtleBot's way before releasing it
+        dead_bay = self.rack.index('empty')
+        x, y, top = self.rack_bays[dead_bay]
+        if not self.move_to(x, y, top + H + F):
+            return False
+        self.say('CLEAR')
+        self.say('DONE')
+
+        # 5) Dead pack into the rack. The TurtleBot is already done, so only log a failure here.
+        if self.place(x, y, top, 'dead pack into bay %d' % dead_bay):
+            self.rack[dead_bay] = 'charging'
+            self.charged_since[dead_bay] = time.time() + self.charge_time
+        else:
+            self.get_logger().error('Could not put the dead pack down: check the gripper and rack')
+        self.go_tuck()
+        self.get_logger().info(f'Swap complete. Rack {self.rack}, tray {self.tray}')
+        return True
+
+    def station_watch_point(self):
+        """Flange position to wait at, holding the charged pack: above the tray's middle."""
+        xs, ys, tops = zip(*self.tray_slots)
+        return (sum(xs) / len(xs), sum(ys) / len(ys),
+                max(tops) + 2 * self.hover + self.fingertip_length)
+
+    def find_tray(self):
+        """Where the tray slots are right now (pack-top centers in base_link)."""
+        if self.use_aruco:
+            deadline = time.time() + 2.0
+            while time.time() < deadline:
+                tag = self.tag_transform(self.tag_id)
+                if tag is not None:
+                    tx, ty = tag.transform.translation.x, tag.transform.translation.y
+                    self.get_logger().info(f'Tray from ArUco tag {self.tag_id} at ({tx:.3f}, {ty:.3f})')
+                    return [[tx + dx, ty + dy, slot[2]]
+                            for (dx, dy), slot in zip(self.tag_to_slots, self.tray_slots)]
+                time.sleep(0.1)
+            self.get_logger().warn('ArUco tag not seen: using tray_slots and /odom')
+        # The robot drives toward base_link +x, so stopping past station_x moves the tray +x
+        shift = 0.0 if self.odom_x is None else self.odom_x - self.station_x
+        self.get_logger().info(f'Tray from tray_slots, shifted {shift * 100:+.1f} cm by /odom')
+        return [[slot[0] + shift, slot[1], slot[2]] for slot in self.tray_slots]
