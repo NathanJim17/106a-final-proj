@@ -302,8 +302,12 @@ class MujocoBridge(Node):
         self.get_logger().info(f"Executing trajectory with {len(times)} points over {times[-1]:.2f} seconds")
 
         result = FollowJointTrajectory.Result()
-        start = self.sim_time()
-        while (t := self.sim_time() - start) < times[-1]:
+        # Like ros2_control: a trajectory stamped in the future starts at that time (holding still till
+        # then), so a timed move isn't late by however long the goal took to arrive. Stamp 0 = start now.
+        stamp = traj.header.stamp.sec + traj.header.stamp.nanosec * 1e-9
+        wait = stamp - self.get_clock().now().nanoseconds * 1e-9 if stamp > 0 else 0.0
+        start = self.sim_time() + max(0.0, wait)
+        while (t := max(0.0, self.sim_time() - start)) < times[-1]:
             # Stop the trajectory if the goal has been canceled
             if goal_handle.is_cancel_requested:
                 with self.lock:

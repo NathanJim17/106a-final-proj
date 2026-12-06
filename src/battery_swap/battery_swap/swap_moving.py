@@ -32,6 +32,7 @@ class MovingSwap(BatterySwapNode):
         self.vertical_time = param('vertical_time', 1.0).value  # s for each descend and each lift
         self.shift_time = param('shift_time', 1.0).value  # s from one slot over to the other
         self.gripper_time = param('gripper_time', 1.2).value  # s held still (on the tray) to open or close
+        self.send_ahead = param('send_ahead', 0.25).value  # s: send the ride-along this early, stamped to start on time
         self.max_track_error = param('max_track_error', 0.01).value  # m: abort if odom strays from the prediction
         # The camera corrects odom's guess of the tray: while waiting, it looks look_ahead up the lane (where
         # the TurtleBot comes from) and a block_detector set to the plate's height reports the dead pack on
@@ -90,11 +91,11 @@ class MovingSwap(BatterySwapNode):
         if traj is None:
             return self.put_back(bay)
         t_start, _, gripper_events = plan
-        if t_start < self.now() + 0.3:
+        if t_start < self.now() + 0.3 + self.send_ahead:
             self.get_logger().error(f'Planning ran late: the ride-along should have started '
-                                    f'{self.now() - t_start + 0.3:.1f} s ago')
+                                    f'{self.now() - t_start + 0.3 + self.send_ahead:.1f} s ago')
             return self.put_back(bay)
-        while self.now() < t_start - 0.3:
+        while self.now() < t_start - 0.3 - self.send_ahead:
             time.sleep(0.01)
         latest = self.tray_motion()
         error = 1.0 if latest is None else latest[1] - (motion[1] + motion[2] * (latest[0] - motion[0]))
@@ -300,10 +301,13 @@ class MovingSwap(BatterySwapNode):
         if not self.exec_ac.wait_for_server(timeout_sec=1.0):
             self.get_logger().error('Controller action server not available')
             return False
-        while self.now() < t_start:
+        # Send it early, stamped with t_start: the controller waits and starts on time. Sending it at
+        # t_start would start it late by however long the goal takes to arrive (0.1 s+ = 5 mm+ at 5 cm/s).
+        while self.now() < t_start - self.send_ahead:
             time.sleep(0.001)
         goal = FollowJointTrajectory.Goal()
-        goal.trajectory = traj  # header.stamp left at 0 = start as soon as it arrives
+        goal.trajectory = traj
+        goal.trajectory.header.stamp = rclpy.time.Time(nanoseconds=int(t_start * 1e9)).to_msg()
         handle = self.wait_for(self.exec_ac.send_goal_async(goal), timeout=2.0)
         if handle is None or not handle.accepted:
             self.get_logger().error('Ride-along trajectory rejected')
