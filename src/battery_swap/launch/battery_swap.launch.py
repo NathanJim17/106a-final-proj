@@ -1,4 +1,16 @@
-"""Launch file for the battery_swap package."""
+"""The whole battery swap on the real robots, from one terminal (start the UR driver and the gripper the lab
+way first, and bring up the TurtleBot).
+
+  ros2 launch battery_swap battery_swap.launch.py                       # two-slot: the TurtleBot stops
+  ros2 launch battery_swap battery_swap.launch.py mode:=moving          # swap while it drives past
+  ros2 launch battery_swap battery_swap.launch.py gripper_starts_closed:=true
+  ros2 launch battery_swap battery_swap.launch.py turtlebot:=false      # arm side only
+
+Starts the RealSense, the camera TF, MoveIt, the lab obstacles, the ArUco tag finder, the station and
+(turtlebot:=true) the TurtleBot's virtual_battery + amr_driver. In moving mode also a block_detector
+looking at the TurtleBot's plate for the dead pack (/tray_cube_pose). Then trigger a swap:
+  ros2 service call /drain_battery std_srvs/srv/Trigger
+"""
 import os
 
 from ament_index_python.packages import get_package_share_directory
@@ -7,6 +19,7 @@ from launch.actions import (
     DeclareLaunchArgument,
     EmitEvent,
     IncludeLaunchDescription,
+    OpaqueFunction,
     RegisterEventHandler,
 )
 from launch.event_handlers import OnProcessExit
@@ -15,20 +28,23 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
+# What the TurtleBot does at the station in each mode
+DRIVER = {
+    'two_slot': {'stop_at_station': True},  # stops at the arm
+    'moving': {'pass_speed': 0.05},  # drives through slowly while the arm rides along
+}
 
-def generate_launch_description():
-    """Generate launch description for battery_swap."""
-    ur_type = LaunchConfiguration('ur_type', default='ur7e')
-    launch_rviz = LaunchConfiguration('launch_rviz', default='true')
+
+def nodes(context):
+    mode = LaunchConfiguration('mode').perform(context)
+    if mode not in DRIVER:
+        raise RuntimeError(f'mode:={mode!r}: use one of {", ".join(DRIVER)}')
+    gripper_closed = LaunchConfiguration('gripper_starts_closed').perform(context).lower() == 'true'
+    turtlebot = LaunchConfiguration('turtlebot').perform(context).lower() == 'true'
 
     realsense_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            os.path.join(
-                get_package_share_directory('realsense2_camera'),
-                'launch',
-                'rs_launch.py',
-            )
-        ),
+            os.path.join(get_package_share_directory('realsense2_camera'), 'launch', 'rs_launch.py')),
         launch_arguments={
             'pointcloud.enable': 'true',
             'rgb_camera.color_profile': '1920x1080x30',
@@ -36,25 +52,14 @@ def generate_launch_description():
     )
 
     # Static TF node (wrist_3_link -> camera_depth_optical_frame)
-    tf_node = Node(
-        package='battery_swap',
-        executable='tf',
-        name='tf_node',
-        output='screen',
-    )
+    tf_node = Node(package='battery_swap', executable='tf', name='tf_node', output='screen')
 
-    # MoveIt include
     moveit_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
-            os.path.join(
-                get_package_share_directory('ur_moveit_config'),
-                'launch',
-                'ur_moveit.launch.py',
-            )
-        ),
+            os.path.join(get_package_share_directory('ur_moveit_config'), 'launch', 'ur_moveit.launch.py')),
         launch_arguments={
-            'ur_type': ur_type,
-            'launch_rviz': launch_rviz,
+            'ur_type': LaunchConfiguration('ur_type'),
+            'launch_rviz': LaunchConfiguration('launch_rviz'),
         }.items(),
     )
 
@@ -65,11 +70,7 @@ def generate_launch_description():
         name='planning_scene_obstacles',
         output='screen',
         parameters=[{
-            'obstacles_config': os.path.join(
-                get_package_share_directory('planning'),
-                'config',
-                'obstacles.yaml',
-            )
+            'obstacles_config': os.path.join(get_package_share_directory('planning'), 'config', 'obstacles.yaml')
         }],
     )
 
@@ -84,44 +85,65 @@ def generate_launch_description():
         ],
     )
 
-    # Battery swap node
     battery_swap_node = Node(
         package='battery_swap',
         executable='main',
         name='battery_swap',
         output='screen',
+        parameters=[{'swap_mode': mode, 'gripper_starts_closed': gripper_closed}],
     )
 
+    actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,
+               battery_swap_node]
+
+    if mode == 'moving':
+        # The dead pack on the TurtleBot's plate, for the camera correction: block_detector with the plate as
+        # its "table" (pack tops at z 0.0553, so the plate is at about 0.024) and the lane as its search area,
+        # on /tray_cube_pose. Estimates: check /tray_cube_pose against the real pack in lab.
+        actions.append(Node(
+            package='perception',
+            executable='block_detector',
+            name='tray_detector',
+            output='screen',
+            parameters=[{
+                'camera_frame': LaunchConfiguration('camera_frame'),
+                'table_z': 0.024,
+                'y_range': [0.50, 0.80],
+                'max_height': 0.05,
+                'max_size': 0.12,  # a pack is 101.6 mm long
+            }],
+            remappings=[('/cube_pose', '/tray_cube_pose')],
+        ))
+
+    if turtlebot:
+        # The TurtleBot side, run from this computer (it drives the TurtleBot over the network)
+        actions.append(Node(package='amr', executable='virtual_battery', output='screen'))
+        actions.append(Node(package='amr', executable='amr_driver', output='screen', parameters=[DRIVER[mode]]))
+
+    return actions
+
+
+def generate_launch_description():
     # -------------------------
     # Global shutdown on any process exit
     # -------------------------
     shutdown_on_any_exit = RegisterEventHandler(
-        OnProcessExit(
-            on_exit=[
-                EmitEvent(event=Shutdown(reason='A launched process exited'))
-            ]
-        )
+        OnProcessExit(on_exit=[EmitEvent(event=Shutdown(reason='A launched process exited'))])
     )
 
     return LaunchDescription([
-        DeclareLaunchArgument(
-            'ur_type',
-            default_value='ur7e',
-            description='Type/series of used UR robot',
-        ),
-        DeclareLaunchArgument(
-            'launch_rviz',
-            default_value='true',
-            description='Launch RViz with MoveIt',
-        ),
-
-        # Actions
-        realsense_launch,
-        tf_node,
-        moveit_launch,
-        planning_scene_obstacles_node,
-        aruco_node,
-        battery_swap_node,
+        DeclareLaunchArgument('mode', default_value='two_slot',
+                              description='two_slot (the TurtleBot stops) or moving (swap while it drives past)'),
+        DeclareLaunchArgument('ur_type', default_value='ur7e', description='Type/series of used UR robot'),
+        DeclareLaunchArgument('launch_rviz', default_value='true', description='Launch RViz with MoveIt'),
+        DeclareLaunchArgument('gripper_starts_closed', default_value='false',
+                              description='true if the gripper is closed now: the station opens it first'),
+        DeclareLaunchArgument('turtlebot', default_value='true',
+                              description="Also run the TurtleBot's virtual_battery and amr_driver from here"),
+        DeclareLaunchArgument('camera_frame', default_value='',
+                              description="moving mode: camera TF frame for block_detector, if it isn't the "
+                                          "cloud's frame_id"),
+        OpaqueFunction(function=nodes),
 
         # Global handler (keep at end)
         shutdown_on_any_exit,
