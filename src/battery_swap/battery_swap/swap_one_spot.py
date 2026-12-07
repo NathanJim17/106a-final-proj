@@ -26,9 +26,7 @@ class OneSpotSwap(BatterySwapNode):
 
     def swap(self):
         """Stop-mode swap with ONE pack spot on the TurtleBot, found by the camera."""
-        now = time.time()
-        ready = [b for b, state in enumerate(self.rack)
-                 if state == 'charged' or (state == 'charging' and now >= self.charged_since[b])]
+        ready = [b for b, state in enumerate(self.rack) if state == 'charged']
         if not ready or 'empty' not in self.rack:
             self.get_logger().error(f'Cannot swap with rack {self.rack}: reset the packs by hand '
                                     'and restart (or set rack_state)')
@@ -48,9 +46,8 @@ class OneSpotSwap(BatterySwapNode):
             return False
         if not self.place(*self.rack_bays[dead_bay], 'dead pack into bay %d' % dead_bay):
             return False
-        self.rack[dead_bay] = 'charging'
-        self.charged_since[dead_bay] = time.time() + self.charge_time
-        bay = min(ready, key=lambda b: self.charged_since[b])
+        self.rack[dead_bay] = 'charged'  # dummy packs: back in the rack = ready for the next swap
+        bay = ready[0]
         if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
             return False
         self.rack[bay] = 'empty'

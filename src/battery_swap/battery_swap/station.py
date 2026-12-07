@@ -55,10 +55,6 @@ class BatterySwapNode(Node):
         # ---- What's where (the station updates these as it moves packs) ----
         self.rack = list(param('rack_state', ['charged', 'empty']).value)
         self.tray = list(param('tray_state', ['full', 'empty']).value)
-        # A dead pack put in the rack counts as charged again after this many seconds (the packs are
-        # dummies, so this just keeps the demo going). The arm takes the pack that's charged longest.
-        self.charge_time = param('charge_time', 60.0).value
-        self.charged_since = [0.0] * len(self.rack_bays)  # when each bay's pack was (or will be) charged
 
         # ---- ArUco tag on the TurtleBot (its id; the camera's node publishes TF ar_marker_<id>) ----
         # DICT_5X5_250 id 4, 55 mm, flat on the robot's top deck on the arm side

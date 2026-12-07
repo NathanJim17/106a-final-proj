@@ -30,9 +30,7 @@ class TwoSlotSwap(BatterySwapNode):
 
     def swap(self):
         """One stop-mode swap. True once the TurtleBot has its charged pack."""
-        now = time.time()
-        ready = [b for b, state in enumerate(self.rack)
-                 if state == 'charged' or (state == 'charging' and now >= self.charged_since[b])]
+        ready = [b for b, state in enumerate(self.rack) if state == 'charged']
         if not ready or 'empty' not in self.rack or self.tray.count('empty') != 1:
             self.get_logger().error(
                 f'Cannot swap with rack {self.rack} and tray {self.tray}: reset the packs by hand '
@@ -41,7 +39,7 @@ class TwoSlotSwap(BatterySwapNode):
         F, H = self.fingertip_length, self.hover
 
         # 1) A charged pack in hand, waiting above the station
-        bay = min(ready, key=lambda b: self.charged_since[b])
+        bay = ready[0]
         if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
             return False
         self.rack[bay] = 'empty'
@@ -77,8 +75,7 @@ class TwoSlotSwap(BatterySwapNode):
 
         # 5) Dead pack into the rack. The TurtleBot is already done, so only log a failure here.
         if self.place(x, y, top, 'dead pack into bay %d' % dead_bay):
-            self.rack[dead_bay] = 'charging'
-            self.charged_since[dead_bay] = time.time() + self.charge_time
+            self.rack[dead_bay] = 'charged'  # dummy packs: back in the rack = ready for the next swap
         else:
             self.get_logger().error('Could not put the dead pack down: check the gripper and rack')
         self.go_tuck()
