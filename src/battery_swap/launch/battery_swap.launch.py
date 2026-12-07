@@ -51,8 +51,9 @@ def nodes(context):
         }.items(),
     )
 
-    # Static TF node (wrist_3_link -> camera_depth_optical_frame)
-    tf_node = Node(package='battery_swap', executable='tf', name='tf_node', output='screen')
+    # Camera TF: wrist_3_link -> camera_depth_optical_frame, the frame the RealSense cloud is in (lab 5's,
+    # used for the 12/4 pick test). battery_swap's own tf names it camera_optical_frame, which nothing uses.
+    tf_node = Node(package='planning', executable='tf', name='camera_tf', output='screen')
 
     moveit_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
