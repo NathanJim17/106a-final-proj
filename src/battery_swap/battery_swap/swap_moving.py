@@ -66,13 +66,16 @@ class MovingSwap(BatterySwapNode):
             return False
         self.rack[bay] = 'empty'
         watch = self.moving_watch_point()
+        self.stage = 'moving to the watch point with the charged pack'
         if not self.move_to(*watch, yaw=self.watch_yaw):
             return self.put_back(bay)
         self.say('READY')
 
         # 2) The TurtleBot is on its way: measure how fast it's coming, then where the dead pack really is
+        self.stage = 'waiting for the TurtleBot to come (ARRIVING)'
         if not self.wait_for_message('ARRIVING'):
             return False  # only when shutting down
+        self.stage = 'measuring the TurtleBot\'s speed from /odom'
         motion = self.steady_motion()
         if motion is None:
             self.get_logger().error('The TurtleBot never settled at a steady speed toward the station')
@@ -81,10 +84,12 @@ class MovingSwap(BatterySwapNode):
 
         empty = self.tray.index('empty')
         full = 1 - empty
+        self.stage = 'looking at the dead pack with the camera (/tray_cube_pose)'
         if not self.measure_tray(motion, full):
             return self.put_back(bay)
 
         # 3) Plan the whole ride-along, then check the prediction still holds just before starting
+        self.stage = 'planning the ride-along'
         plan = self.moving_plan(motion, watch, empty, full)
         traj = None if plan is None else self.timed_trajectory(plan[1], plan[0])
         if traj is None:
@@ -105,6 +110,7 @@ class MovingSwap(BatterySwapNode):
 
         # 4) Charged pack in, dead pack out, all while it drives
         self.say('SWAPPING')
+        self.stage = 'riding along: charged pack in, dead pack out'
         if not self.run_timed(traj, t_start, gripper_events):
             return False
         self.tray[empty] = 'full'

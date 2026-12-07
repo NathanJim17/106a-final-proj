@@ -97,6 +97,7 @@ class BatterySwapNode(Node):
         self.gripper_closed = param('gripper_starts_closed', False).value
         self.held_depth = self.grasp_depth  # how deep the pack in the gripper was grabbed
         self.inbox = queue.Queue()  # TurtleBot messages; run() takes them out one at a time
+        self.stage = ''  # what the swap is doing right now (named in the log if it fails)
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -172,8 +173,13 @@ class BatterySwapNode(Node):
             if not self.wait_for_message('REQUEST'):
                 return
             if not self.swap():
+                held = 'HOLDING A PACK' if self.gripper_closed else 'gripper open'
+                self.get_logger().error(
+                    f'SWAP FAILED while: {self.stage} ({held}; rack {self.rack}, tray {self.tray}). '
+                    'Why: the error just above. Telling the TurtleBot FAILED and tucking.')
                 self.say('FAILED')
-                self.go_tuck()
+                if not self.go_tuck():
+                    self.get_logger().error('Could not reach the tuck pose either')
 
     def swap(self):
         """One swap, the way this mode does it. True once the TurtleBot has its charged pack."""
@@ -195,6 +201,9 @@ class BatterySwapNode(Node):
         x, y, top = self.rack_bays[bay]
         if self.place(x, y, top, 'charged pack back into bay %d' % bay):
             self.rack[bay] = 'charged'
+        else:
+            self.get_logger().error(f'Could not put the charged pack back into bay {bay}: reset the packs by hand '
+                                    'and restart (or set rack_state / tray_state)')
         return False
 
     # ------------------------------------------------------------------
@@ -241,6 +250,7 @@ class BatterySwapNode(Node):
     def steps(self, name, named_steps):
         self.get_logger().info(name)
         for step_name, step in named_steps:
+            self.stage = f'{name}: {step_name}'
             if not step():
                 self.get_logger().error(f'{name}: failed to {step_name}')
                 return False
@@ -265,13 +275,18 @@ class BatterySwapNode(Node):
                 if traj is not None and self.execute(traj.joint_trajectory):
                     return True
             self.get_logger().warn(f'Move to ({x:.3f}, {y:.3f}, {z:.3f}) failed (attempt {attempt + 1})')
+        self.get_logger().error(f'Could not move to ({x:.3f}, {y:.3f}, {z:.3f}) in {self.attempts} tries: no IK '
+                                'solution (out of reach / in collision) or no plan, see the errors above')
         return False
 
     def move_line(self, x, y, z, yaw=None):
         """Move the flange in a straight line to (x, y, z): for going down to and up from a pack."""
         quat = self.down_quat(self.grip_yaw if yaw is None else yaw)
         traj = self.ik_planner.plan_line(self.joint_state, x, y, z, *quat)
-        return traj is not None and self.execute(traj)
+        if traj is None:
+            self.get_logger().error(f'No straight line to ({x:.3f}, {y:.3f}, {z:.3f}): blocked or out of reach')
+            return False
+        return self.execute(traj)
 
     def go_tuck(self):
         tuck = JointState(name=JOINTS, position=TUCK)
@@ -335,11 +350,12 @@ class BatterySwapNode(Node):
             transform_time = rclpy.time.Time.from_msg(transform.header.stamp)
             age = (self.get_clock().now() - transform_time).nanoseconds / 1e9
             if age > 1.0:
-                self.get_logger().info('Transform is stale', throttle_duration_sec=1.0)
+                self.get_logger().warn(f'{source_frame} last seen {age:.1f} s ago: the camera has lost the tag',
+                                       throttle_duration_sec=1.0)
                 return None
             return transform
-        except Exception:
-            self.get_logger().info(f'Waiting for AR tag {marker_id}', throttle_duration_sec=1.0)
+        except Exception as ex:
+            self.get_logger().warn(f'No TF {target_frame} -> {source_frame}: {ex}', throttle_duration_sec=1.0)
             return None
 
     def _switch_to_trajectory_controller(self):

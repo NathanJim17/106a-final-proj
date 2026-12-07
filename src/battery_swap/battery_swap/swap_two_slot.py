@@ -44,14 +44,17 @@ class TwoSlotSwap(BatterySwapNode):
             return False
         self.rack[bay] = 'empty'
         watch = self.station_watch_point()
+        self.stage = 'moving above the station with the charged pack'
         if not self.move_to(*watch, yaw=self.tray_grip_yaw):
             return self.put_back(bay)
         self.say('READY')
 
         # 2) TurtleBot parked in front of the arm
+        self.stage = 'waiting for the TurtleBot to stop (STOPPED)'
         if not self.wait_for_message('STOPPED', self.stop_timeout):
             self.get_logger().warn(f'No STOPPED within {self.stop_timeout:.0f} s')
             return self.put_back(bay)
+        self.stage = f'finding the tray from ArUco tag {self.tag_id}'
         slots = self.find_tray()
         if slots is None:
             return self.put_back(bay)
@@ -70,6 +73,7 @@ class TwoSlotSwap(BatterySwapNode):
         # 4) Out of the TurtleBot's way before releasing it
         dead_bay = self.rack.index('empty')
         x, y, top = self.rack_bays[dead_bay]
+        self.stage = 'carrying the dead pack over the rack'
         if not self.move_to(x, y, top + H + F):
             return False
         self.say('CLEAR')
@@ -107,7 +111,12 @@ class TwoSlotSwap(BatterySwapNode):
                                 for (dx, dy), slot in zip(self.tag_to_slots, self.tray_slots)]
                     last = (tx, ty)
                 time.sleep(0.2)
-            self.get_logger().error(f'ArUco tag {self.tag_id} not seen holding still within 3 s: not swapping')
+            if last is None:
+                self.get_logger().error(f'ArUco tag {self.tag_id} never seen in 3 s (no TF base_link -> '
+                                        f'ar_marker_{self.tag_id}, see the warning above): not swapping')
+            else:
+                self.get_logger().error(f'ArUco tag {self.tag_id} seen at ({last[0]:.3f}, {last[1]:.3f}) but not '
+                                        'holding still within 3 s: not swapping')
             return None
         # use_aruco:=false: tray_slots, shifted by how far past station_x the robot stopped (/odom).
         # The robot drives toward base_link +x, so stopping past station_x moves the tray +x
