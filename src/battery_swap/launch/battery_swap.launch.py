@@ -73,15 +73,15 @@ def generate_launch_description():
         }],
     )
 
-    # Aruco Launch
-    aruco_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(
-                get_package_share_directory('ros2_aruco'),
-                'launch',
-                'aruco_recognition.launch.py',
-            )
-        ),
+    # ArUco tag finder, with ros2_aruco's settings except the size: the tag on the TurtleBot is 55 mm
+    # (that config says 0.15 m, and a wrong size scales every distance it reports)
+    aruco_node = Node(
+        package='ros2_aruco',
+        executable='aruco_node',
+        parameters=[
+            os.path.join(get_package_share_directory('ros2_aruco'), 'config', 'aruco_parameters.yaml'),
+            {'marker_size': 0.055},
+        ],
     )
 
     # Battery swap node
@@ -120,7 +120,7 @@ def generate_launch_description():
         tf_node,
         moveit_launch,
         planning_scene_obstacles_node,
-        aruco_launch,
+        aruco_node,
         battery_swap_node,
 
         # Global handler (keep at end)

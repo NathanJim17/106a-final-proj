@@ -7,6 +7,7 @@ the rack. The UR's speed slider must be at 100%, or the timing slips.
 The camera corrects the plan: a second block_detector, set to the plate's height, reports the dead pack on
 /tray_cube_pose as it comes up the lane.
 """
+import math
 import time
 
 import numpy as np
@@ -38,6 +39,9 @@ class MovingSwap(BatterySwapNode):
         # the TurtleBot comes from) and a block_detector set to the plate's height reports the dead pack on
         # tray_pose_topic. Odom alone isn't enough: the robot's heading drifts and the packs can slide.
         self.look_ahead = param('look_ahead', 0.35).value  # m up the lane from the station's tray
+        # Gripper turn while watching (deg): at 0 the camera is on the far side of the flange, over the tray's
+        # line, so the flange stays close to the arm
+        self.watch_yaw = math.radians(param('watch_yaw', 0.0).value)
         self.measure_timeout = param('measure_timeout', 8.0).value  # s to get a steady look at the dead pack
         self.max_tray_offset = param('max_tray_offset', 0.06).value  # m: a bigger correction = saw something else
         self.max_reach_x = param('max_reach_x', 0.25).value  # base_link x the arm can still follow the tray to
@@ -66,7 +70,7 @@ class MovingSwap(BatterySwapNode):
             return False
         self.rack[bay] = 'empty'
         watch = self.moving_watch_point()
-        if not self.move_to(*watch):
+        if not self.move_to(*watch, yaw=self.watch_yaw):
             return self.put_back(bay)
         self.say('READY')
 
@@ -153,9 +157,10 @@ class MovingSwap(BatterySwapNode):
 
     def moving_watch_point(self):
         """Flange spot to wait at in moving mode, holding the charged pack: high over the lane, with the
-        camera look_ahead up the lane from the station's tray so it sees the dead pack coming."""
+        camera look_ahead up the lane from the station's tray so it sees the dead pack coming. Turned to
+        watch_yaw; the ride-along turns the wrist to tray_grip_yaw on its way onto the tray."""
         xs, ys, tops = zip(*self.tray_slots)
-        cx, cy = self.camera_offset_now()
+        cx, cy = self.camera_offset_now(self.watch_yaw)
         return (sum(xs) / len(xs) - self.look_ahead - cx, sum(ys) / len(ys) - cy,
                 max(tops) + 2 * self.hover + self.fingertip_length)
 
@@ -197,7 +202,7 @@ class MovingSwap(BatterySwapNode):
         return [(x + shift + dx, y + dy, top + dz) for x, y, top in self.tray_slots]
 
     def moving_plan(self, motion, start, empty, full):
-        """The ride-along as flange waypoints: (start time, [(t, xyz), ...], [(t, close?), ...]).
+        """The ride-along as flange waypoints: (start time, [(t, (x, y, z, yaw)), ...], [(t, close?), ...]).
 
         Timed so the TurtleBot passes station_x halfway through the work on the tray, which keeps the
         arm's reach centered on the station.
@@ -210,17 +215,17 @@ class MovingSwap(BatterySwapNode):
         pick_low = -pick_depth  # ... and when grabbing
 
         def over(slot, height):
-            """Flange `height` above a slot's pack top, riding along with the tray."""
+            """Flange `height` above a slot's pack top, riding along with the tray, turned to tray_grip_yaw."""
             def at(t):
                 x, y, top = self.slots_at(t, motion)[slot]
-                return np.array([x, y, top + height + F])
+                return np.array([x, y, top + height + F, self.tray_grip_yaw])
             return at
 
         def still(point):
             return lambda t: np.array(point, dtype=float)
 
         V, S, G = self.vertical_time, self.shift_time, self.gripper_time
-        # (seconds, from, to, gripper): each move blends from one (moving) point to another.
+        # (seconds, from, to, gripper): each move blends from one (moving) (x, y, z, yaw) to another.
         # gripper = None, or False/True to open/close at the move's start (it holds still on the tray).
         on_tray = [
             (V, over(empty, H), over(empty, place_low), None),          # charged pack down
@@ -247,7 +252,8 @@ class MovingSwap(BatterySwapNode):
             return None
         # Off the tray: stop riding along and rise to a fixed point above where the slot was
         leave = still(over(full, 2 * H)(t_off))
-        segments = ([(self.transit_time, still(start), over(empty, H), None)] + on_tray +
+        # Onto the tray, turning the wrist from watch_yaw to tray_grip_yaw on the way
+        segments = ([(self.transit_time, still((*start, self.watch_yaw)), over(empty, H), None)] + on_tray +
                     [(self.transit_time, over(full, H), leave, None)])
 
         waypoints, gripper_events = [], []
@@ -274,7 +280,7 @@ class MovingSwap(BatterySwapNode):
         last = [seed.position[seed.name.index(j)] for j in JOINTS]
         times, path = [], []
         for t, p in waypoints:
-            sol = self.ik_planner.compute_ik(seed, *(float(c) for c in p), *self.grip_quat)
+            sol = self.ik_planner.compute_ik(seed, *(float(c) for c in p[:3]), *self.down_quat(float(p[3])))
             if sol is None:
                 self.get_logger().error(f'No IK at ({p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}): out of reach?')
                 return None

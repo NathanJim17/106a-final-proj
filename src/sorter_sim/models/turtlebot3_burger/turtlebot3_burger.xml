@@ -25,6 +25,9 @@
     <mesh name="lds" file="lds.stl" scale="0.001 0.001 0.001"/>
     <mesh name="left_tire" file="left_tire.stl" scale="0.001 0.001 0.001"/>
     <mesh name="right_tire" file="right_tire.stl" scale="0.001 0.001 0.001"/>
+    <!-- The ArUco tag (DICT_5X5_250 id 4) with a one-square margin of wood around it -->
+    <texture name="aruco4" type="2d" file="assets/aruco4.png"/>
+    <material name="aruco4" texture="aruco4"/>
   </asset>
 
   <worldbody>
@@ -43,44 +46,53 @@
       <geom class="collision" type="box" pos="-0.032 0 0.080" size="0.07 0.07 0.0715" mass="0.9"/>
       <geom class="collision" type="cylinder" pos="-0.017 0 0.1755" size="0.055 0.01575" mass="0.11"/>
 
-      <!-- 3D-printed battery plate (from the team's STLs, 12/5). Four 17 x 17 mm legs, 56 mm tall, on
-           the top deck at the corners of a 72 mm square around the LiDAR, under a 143.5 x 127 x
-           5 mm plate. Plate top = deck + 61 mm (deck taken as the top of the base box, z 0.1515; CHECK
-           in the lab). The plate is off-center: it reaches 87 mm toward the robot's left (+y, away
-           from the arm) and 40 mm to its right, so it stays clear of the ArUco tag on the right side. -->
+      <!-- 3D-printed battery plate, second version (12/6): the two pockets run ACROSS the robot, so with the
+           fingers over either pocket the wrist camera (13 cm from them, toward the arm) is right above the ArUco
+           tag. Boxes from the CAD (battery_plate_rotated.step): a 133 x 150.5 x 5 mm plate on four 56 mm legs at
+           the corners of a 72 mm square around the LiDAR (drawn as 17 mm square posts). Plate top = deck + 61 mm
+           (deck taken as the top of the base box, z 0.1515; CHECK in the lab). The plate reaches 103.5 mm to the
+           robot's left (+y, away from the arm) and 47 mm to its right, 5 mm short of the tag's board. -->
       <geom name="plate_leg_0" type="box" pos="0.004 0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
       <geom name="plate_leg_1" type="box" pos="0.004 -0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
       <geom name="plate_leg_2" type="box" pos="-0.068 0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
       <geom name="plate_leg_3" type="box" pos="-0.068 -0.036 0.1795" size="0.0085 0.0085 0.028" mass="0.01" rgba="0.8 0.8 0.8 1"/>
-      <geom name="plate" type="box" pos="-0.032 0.0235 0.21" size="0.07175 0.0635 0.0025" mass="0.08"
+      <geom name="plate" type="box" pos="-0.0125 0.02825 0.21" size="0.0665 0.07525 0.0025" mass="0.08"
         rgba="0.9 0.9 0.9 1"/>
 
-      <!-- 5 mm walls from the plate STL: a U-shaped cap at each end of each slot (pocket 114.4 x 39.4 mm,
-           pack 101.6 x 31.75 -> about 6 mm play lengthwise, 4 mm sideways). Square corners. -->
-      <!-- slot 0 (y 0.0584, away from the arm) -->
-      <geom name="wall_0_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 0.0584 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_0_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.0368 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_0_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.08 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_0_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 0.0584 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_0_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.0368 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_0_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.08 0.215" size="0.00575 0.0019 0.0025"/>
-      <!-- slot 1 (y -0.0114, toward the arm) -->
-      <geom name="wall_1_front_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0271 -0.0114 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_1_front_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 -0.033 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_1_front_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.01945 0.0102 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_1_back_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0911 -0.0114 0.215" size="0.0019 0.0235 0.0025"/>
-      <geom name="wall_1_back_right" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 -0.033 0.215" size="0.00575 0.0019 0.0025"/>
-      <geom name="wall_1_back_left" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.08345 0.0102 0.215" size="0.00575 0.0019 0.0025"/>
+      <!-- 5 mm walls: a U-shaped cap at each end of each pocket (pocket 114.3 x 39.35 mm, pack 101.6 x 31.75
+           -> about 6 mm play lengthwise, 4 mm sideways). The sides are open in the middle for the fingers,
+           which close along the robot. Square tops here; the print has a 1.2 mm lead-in chamfer. -->
+      <!-- slot 0 (front, x 0.028) -->
+      <geom name="wall_0_left_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0280 0.09906 0.215" size="0.023485 0.001905 0.0025"/>
+      <geom name="wall_0_left_front" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.04958 0.09144 0.215" size="0.001905 0.005715 0.0025"/>
+      <geom name="wall_0_left_back" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.00642 0.09144 0.215" size="0.001905 0.005715 0.0025"/>
+      <geom name="wall_0_right_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.0280 -0.01906 0.215" size="0.023485 0.001905 0.0025"/>
+      <geom name="wall_0_right_front" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.04958 -0.01144 0.215" size="0.001905 0.005715 0.0025"/>
+      <geom name="wall_0_right_back" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="0.00642 -0.01144 0.215" size="0.001905 0.005715 0.0025"/>
+      <!-- slot 1 (rear, x -0.042) -->
+      <geom name="wall_1_left_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0420 0.09906 0.215" size="0.023485 0.001905 0.0025"/>
+      <geom name="wall_1_left_front" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.02042 0.09144 0.215" size="0.001905 0.005715 0.0025"/>
+      <geom name="wall_1_left_back" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.06358 0.09144 0.215" size="0.001905 0.005715 0.0025"/>
+      <geom name="wall_1_right_end" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.0420 -0.01906 0.215" size="0.023485 0.001905 0.0025"/>
+      <geom name="wall_1_right_front" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.02042 -0.01144 0.215" size="0.001905 0.005715 0.0025"/>
+      <geom name="wall_1_right_back" type="box" mass="0.002" rgba="0.6 0.6 0.6 1" pos="-0.06358 -0.01144 0.215" size="0.001905 0.005715 0.0025"/>
 
-      <!-- Two battery spots on the plate, side by side across the robot, 70 mm apart, each between two
-           wall caps (long side along the lane). Slot 0 on the robot's left (away from
-           the arm), slot 1 on its right (toward the arm). -->
-      <site name="tray_slot_0" pos="-0.032 0.0584 0.2125" size="0.005" group="4"/>
-      <site name="tray_slot_1" pos="-0.032 -0.0114 0.2125" size="0.005" group="4"/>
+      <!-- Two battery spots, 70 mm apart along the robot, each lying across it (long side along y), 40 mm
+           left of center. Slot 0 in front, slot 1 behind it. -->
+      <site name="tray_slot_0" pos="0.028 0.04 0.2125" size="0.005" group="4"/>
+      <site name="tray_slot_1" pos="-0.042 0.04 0.2125" size="0.005" group="4"/>
 
-      <!-- Where the LiDAR measures from (URDF base_scan) and the plate's top-center -->
+      <!-- ArUco tag (DICT_5X5_250 id 4, 55 mm) on a 76 mm wooden square, flat on the top deck at the robot's
+           right edge (the arm side) and overhanging it. Placed from a photo, +-2 cm: MEASURE in the lab. -->
+      <geom name="tag_board" type="box" pos="-0.015 -0.09 0.1534" size="0.038 0.038 0.0015" mass="0.01"
+        contype="0" conaffinity="0" rgba="0.84 0.7 0.47 1"/>
+      <geom name="tag_face" type="box" pos="-0.015 -0.09 0.1551" size="0.03536 0.03536 0.0001" mass="0.001"
+        contype="0" conaffinity="0" material="aruco4"/>
+
+      <!-- Where the LiDAR measures from (URDF base_scan), the plate's top between the pockets, and the tag -->
       <site name="scan" pos="-0.032 0 0.182" size="0.005" group="4"/>
-      <site name="plate_top" pos="-0.032 0.0235 0.2125" size="0.005" group="4"/>
+      <site name="plate_top" pos="-0.007 0.04 0.2125" size="0.005" group="4"/>
+      <site name="tag" pos="-0.015 -0.09 0.155" size="0.005" group="4"/>
     </body>
   </worldbody>
 

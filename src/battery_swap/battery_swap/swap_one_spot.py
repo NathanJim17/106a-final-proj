@@ -44,7 +44,7 @@ class OneSpotSwap(BatterySwapNode):
 
         self.say('SWAPPING')
         dead_bay = self.rack.index('empty')
-        if not self.pick(*spot, 'dead pack from the TurtleBot'):
+        if not self.pick(*spot, 'dead pack from the TurtleBot', yaw=self.tray_grip_yaw):
             return False
         if not self.place(*self.rack_bays[dead_bay], 'dead pack into bay %d' % dead_bay):
             return False
@@ -54,7 +54,7 @@ class OneSpotSwap(BatterySwapNode):
         if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
             return False
         self.rack[bay] = 'empty'
-        if not self.place(*spot, 'charged pack onto the TurtleBot'):
+        if not self.place(*spot, 'charged pack onto the TurtleBot', yaw=self.tray_grip_yaw):
             return False
 
         # Out of the TurtleBot's way before releasing it
@@ -76,7 +76,8 @@ class OneSpotSwap(BatterySwapNode):
             lx = sum(s[0] for s in self.tray_slots) / len(self.tray_slots)
             ly = sum(s[1] for s in self.tray_slots) / len(self.tray_slots)
         top_guess = max(s[2] for s in self.tray_slots)
-        # Flange so the camera is right above the spot
+        # Flange so the camera is right above the spot. Looks at grip_yaw: at tray_grip_yaw the camera is on
+        # the arm side of the flange, which would then have to reach 13 cm farther out
         cx, cy = self.camera_offset_now()
         if not self.move_to(lx - cx, ly - cy,
                             top_guess + self.look_height + self.fingertip_length):

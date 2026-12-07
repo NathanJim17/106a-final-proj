@@ -43,10 +43,10 @@ class BatterySwapNode(Node):
 
         # ---- Where things are: pack-top centers in base_link (m) ----
         # Flat lists, because a ROS parameter can't be a list of points: [x1, y1, z1, x2, y2, z2, ...]
-        # Defaults = the sim, with the printed plate and packs (12/5): rack bays 14 cm apart on the table,
-        # tray slots 70 mm apart across the robot, plate top 21.25 cm above the table
+        # Defaults = the sim, with the printed packs and the second plate (12/6): rack bays 14 cm apart on the
+        # table; tray slots 70 mm apart along the robot (packs lying across it), plate top 21.25 cm above the table
         bays = param('rack_bays', [-0.21, 0.36, -0.138, -0.35, 0.36, -0.138, -0.49, 0.36, -0.138]).value
-        slots = param('tray_slots', [-0.032, 0.6584, 0.0553, -0.032, 0.5886, 0.0553]).value
+        slots = param('tray_slots', [0.028, 0.64, 0.0553, -0.042, 0.64, 0.0553]).value
         self.rack_bays = [bays[i:i + 3] for i in range(0, len(bays), 3)]
         self.tray_slots = [slots[i:i + 3] for i in range(0, len(slots), 3)]  # with the robot at station_x
         self.station_x = param('station_x', 0.65).value  # must match amr_driver's station_x
@@ -60,7 +60,8 @@ class BatterySwapNode(Node):
         self.charged_since = [0.0] * len(self.rack_bays)  # when each bay's pack was (or will be) charged
 
         # ---- ArUco tag on the TurtleBot (its id; the camera's node publishes TF ar_marker_<id>) ----
-        self.tag_id = param('tag_id', 5).value
+        # DICT_5X5_250 id 4, 55 mm, flat on the robot's top deck on the arm side
+        self.tag_id = param('tag_id', 4).value
 
         # ---- Gripper and motion ----
         self.fingertip_length = param('fingertip_length', 0.157).value  # flange -> fingertips (Robotiq Hand-E)
@@ -74,11 +75,14 @@ class BatterySwapNode(Node):
         self.attempts = param('plan_attempts', 3).value  # MoveIt sometimes fails at random: retry
         self.stop_timeout = param('stop_timeout', 120.0).value  # s to wait for STOPPED after READY
         # Gripper turn about vertical, in degrees. 0 = the fingers close along the lane (base_link x),
-        # 90 = across it (y). Turn it when a pack is longer along the lane than the gripper opens (50 mm).
-        # 90 for the printed packs: they're 101.6 mm long along the lane, so close across the 31.75 mm side.
-        self.grip_yaw = math.radians(param('grip_yaw', 90.0).value)
-        yaw = self.grip_yaw
-        self.grip_quat = (-math.sin(yaw / 2), math.cos(yaw / 2), 0.0, 0.0)  # pointing down, turned by yaw
+        # 90 = across it (y). The packs are 101.6 mm long, more than the gripper opens (50 mm), so the fingers
+        # close across the 31.75 mm side, and the turn depends on which way the pack lies.
+        # Rack: the packs lie along the lane -> -90. TurtleBot: across it -> -180 (= 180), not 0, because then
+        # the wrist camera (13 cm from the fingers) is right above the ArUco tag on the arm side.
+        # The signs matter: the last joint (wrist_3) only turns +-360 deg. From the tuck pose, -90 and -180
+        # keep it in range; +90 and +180 would run it into its limit partway along the tray.
+        self.grip_yaw = math.radians(param('grip_yaw', -90.0).value)
+        self.tray_grip_yaw = math.radians(param('tray_grip_yaw', -180.0).value)
         self.swap_mode = param('swap_mode', 'two_slot').value  # 'two_slot', 'one_spot' or 'moving' (see main.py)
 
         # ---- Camera on the wrist: block_detector readings of the pack on the TurtleBot ----
@@ -184,9 +188,10 @@ class BatterySwapNode(Node):
         """Seconds on the node's clock (the one /odom arrival times are on)."""
         return self.get_clock().now().nanoseconds * 1e-9
 
-    def camera_offset_now(self):
-        """Where the camera is from the flange (base_link x, y), turned with the gripper (grip_yaw)."""
-        c, s = math.cos(self.grip_yaw), math.sin(self.grip_yaw)
+    def camera_offset_now(self, yaw=None):
+        """Where the camera is from the flange (base_link x, y) with the gripper turned yaw (default grip_yaw)."""
+        yaw = self.grip_yaw if yaw is None else yaw
+        c, s = math.cos(yaw), math.sin(yaw)
         ox, oy = self.camera_offset
         return c * ox - s * oy, s * ox + c * oy
 
@@ -213,8 +218,8 @@ class BatterySwapNode(Node):
                                    f'instead of {self.grasp_depth * 100:.1f}')
         return depth
 
-    def pick(self, x, y, top, what='pack', height=None):
-        """Pick something whose top is at (x, y, top). height defaults to pack_height."""
+    def pick(self, x, y, top, what='pack', height=None, yaw=None):
+        """Pick something whose top is at (x, y, top). height defaults to pack_height, yaw to grip_yaw."""
         D = self.grab_depth(self.pack_height if height is None else height)
         if D is None:
             return False
@@ -222,20 +227,20 @@ class BatterySwapNode(Node):
         F, H = self.fingertip_length, self.hover
         return self.steps(f'pick {what}', [
             ('open gripper', lambda: self.set_gripper(False)),
-            ('move above', lambda: self.move_to(x, y, top + H + F)),
-            ('descend', lambda: self.move_line(x, y, top - D + F)),
+            ('move above', lambda: self.move_to(x, y, top + H + F, yaw)),
+            ('descend', lambda: self.move_line(x, y, top - D + F, yaw)),
             ('close gripper', lambda: self.set_gripper(True)),
-            ('lift', lambda: self.move_line(x, y, top + H + F)),
+            ('lift', lambda: self.move_line(x, y, top + H + F, yaw)),
         ])
 
-    def place(self, x, y, top, what='pack'):
-        """Put what's in the gripper down with its top at (x, y, top)."""
+    def place(self, x, y, top, what='pack', yaw=None):
+        """Put what's in the gripper down with its top at (x, y, top). yaw defaults to grip_yaw."""
         F, H, D = self.fingertip_length, self.hover, self.held_depth
         return self.steps(f'place {what}', [
-            ('move above', lambda: self.move_to(x, y, top + H + F)),
-            ('lower', lambda: self.move_line(x, y, top + self.release_gap - D + F)),
+            ('move above', lambda: self.move_to(x, y, top + H + F, yaw)),
+            ('lower', lambda: self.move_line(x, y, top + self.release_gap - D + F, yaw)),
             ('open gripper', lambda: self.set_gripper(False)),
-            ('lift', lambda: self.move_line(x, y, top + H + F)),
+            ('lift', lambda: self.move_line(x, y, top + H + F, yaw)),
         ])
 
     def steps(self, name, named_steps):
@@ -249,10 +254,17 @@ class BatterySwapNode(Node):
     # ------------------------------------------------------------------
     # Arm motion (blocking; called from run()'s thread while main() spins the node)
     # ------------------------------------------------------------------
-    def move_to(self, x, y, z):
-        """Plan and execute a collision-free move of the flange to (x, y, z), tool pointing down."""
+    @staticmethod
+    def down_quat(yaw):
+        """Flange orientation (x, y, z, w): tool pointing straight down, turned yaw (rad) about vertical."""
+        return (-math.sin(yaw / 2), math.cos(yaw / 2), 0.0, 0.0)
+
+    def move_to(self, x, y, z, yaw=None):
+        """Plan and execute a collision-free move of the flange to (x, y, z), tool pointing down and
+        turned yaw (default grip_yaw)."""
+        quat = self.down_quat(self.grip_yaw if yaw is None else yaw)
         for attempt in range(self.attempts):
-            target = self.ik_planner.compute_ik(self.joint_state, x, y, z, *self.grip_quat)
+            target = self.ik_planner.compute_ik(self.joint_state, x, y, z, *quat)
             if target is not None:
                 traj = self.ik_planner.plan_to_joints(target, self.velocity_scaling)
                 if traj is not None and self.execute(traj.joint_trajectory):
@@ -260,9 +272,10 @@ class BatterySwapNode(Node):
             self.get_logger().warn(f'Move to ({x:.3f}, {y:.3f}, {z:.3f}) failed (attempt {attempt + 1})')
         return False
 
-    def move_line(self, x, y, z):
+    def move_line(self, x, y, z, yaw=None):
         """Move the flange in a straight line to (x, y, z): for going down to and up from a pack."""
-        traj = self.ik_planner.plan_line(self.joint_state, x, y, z, *self.grip_quat)
+        quat = self.down_quat(self.grip_yaw if yaw is None else yaw)
+        traj = self.ik_planner.plan_line(self.joint_state, x, y, z, *quat)
         return traj is not None and self.execute(traj)
 
     def go_tuck(self):

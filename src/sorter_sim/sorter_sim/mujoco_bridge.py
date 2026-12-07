@@ -41,7 +41,7 @@ HOME = [4.7296, -1.8401, -1.4291, -1.4021, 1.5817, -3.1329]
 # Gripper: the Hand-E's single actuator takes 0 (fully open) to 255 (fully closed)
 GRIPPER_ACTUATOR = "gripper_fingers_actuator"
 GRIPPER_OPEN = 0.0
-TAG_ID = 5  # same as battery_swap's tag_id
+TAG_ID = 4  # same as battery_swap's tag_id (the real tag: DICT_5X5_250 id 4)
 GRIPPER_CLOSED = 255.0
 GRIPPER_SETTLE_SEC = 1.0  # how long the fingers take to finish moving
 
@@ -139,9 +139,9 @@ class MujocoBridge(Node):
         self.tray_pose_publisher = self.create_publisher(PointStamped, "tray_cube_pose", 10)
         self.create_timer(1 / 15, self.publish_tray_pose, callback_group=self.callback_group)
 
-        # Stand-in for the camera seeing the ArUco tag on the plate: TF base_link -> ar_marker_5 at the
-        # plate's top-center (midway between the two slots). Unlike the pack, the tag can't slide.
-        self.tag_site = self.model.site("tb_plate_top").id
+        # Stand-in for the camera seeing the ArUco tag on the TurtleBot: TF base_link -> ar_marker_4 at the
+        # tag's center (flat on the top deck, arm side). Unlike the pack, the tag can't slide.
+        self.tag_site = self.model.site("tb_tag").id
         self.tag_broadcaster = TransformBroadcaster(self)
         self.create_timer(1 / 15, self.publish_tray_tag, callback_group=self.callback_group)
 
@@ -222,7 +222,7 @@ class MujocoBridge(Node):
         self.tray_pose_publisher.publish(msg)
 
     def publish_tray_tag(self):
-        """Stand-in for the camera seeing the ArUco tag on the plate: TF base_link -> ar_marker_5.
+        """Stand-in for the camera seeing the ArUco tag on the TurtleBot: TF base_link -> ar_marker_<TAG_ID>.
         Position only (identity rotation): battery_swap only reads the translation."""
         with self.lock:
             pos = self.data.site_xpos[self.tag_site].copy()
