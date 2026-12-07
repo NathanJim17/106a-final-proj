@@ -5,6 +5,7 @@ way first, and bring up the TurtleBot).
   ros2 launch battery_swap battery_swap.launch.py mode:=moving          # swap while it drives past
   ros2 launch battery_swap battery_swap.launch.py gripper_starts_closed:=true
   ros2 launch battery_swap battery_swap.launch.py turtlebot:=false      # arm side only
+  ros2 launch battery_swap battery_swap.launch.py mode:=rack_test       # no TurtleBot: pick from the rack, put back
 
 Starts the RealSense, the camera TF, MoveIt, the lab obstacles, the ArUco tag finder, the station and
 (turtlebot:=true) the TurtleBot's virtual_battery + amr_driver. In moving mode also a block_detector
@@ -32,6 +33,7 @@ from launch_ros.actions import Node
 DRIVER = {
     'two_slot': {'stop_at_station': True},  # stops at the arm
     'moving': {'pass_speed': 0.05},  # drives through slowly while the arm rides along
+    'rack_test': None,  # no TurtleBot: the arm picks the charged pack from the rack and puts it back
 }
 
 
@@ -116,7 +118,7 @@ def nodes(context):
             remappings=[('/cube_pose', '/tray_cube_pose')],
         ))
 
-    if turtlebot:
+    if turtlebot and DRIVER[mode] is not None:
         # The TurtleBot side, run from this computer (it drives the TurtleBot over the network)
         actions.append(Node(package='amr', executable='virtual_battery', output='screen'))
         actions.append(Node(package='amr', executable='amr_driver', output='screen', parameters=[DRIVER[mode]]))
@@ -134,7 +136,8 @@ def generate_launch_description():
 
     return LaunchDescription([
         DeclareLaunchArgument('mode', default_value='two_slot',
-                              description='two_slot (the TurtleBot stops) or moving (swap while it drives past)'),
+                              description='two_slot (the TurtleBot stops), moving (swap while it drives past) '
+                                          'or rack_test (no TurtleBot: pick from the rack and put it back)'),
         DeclareLaunchArgument('ur_type', default_value='ur7e', description='Type/series of used UR robot'),
         DeclareLaunchArgument('launch_rviz', default_value='true', description='Launch RViz with MoveIt'),
         DeclareLaunchArgument('gripper_starts_closed', default_value='false',

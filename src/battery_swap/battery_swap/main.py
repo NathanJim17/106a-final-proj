@@ -5,6 +5,7 @@
 swap_mode picks how the swap is done, one file each:
   two_slot (default)  swap_two_slot.py  TurtleBot stops, tray with two slots
   moving              swap_moving.py    TurtleBot keeps driving, the arm rides along
+  rack_test           swap_rack_test.py no TurtleBot: pick the charged pack from the rack and put it back
 What they share (parameters, pick/place, arm moves, gripper) is in station.py.
 """
 import rclpy
@@ -12,9 +13,10 @@ from rclpy.node import Node
 
 from battery_swap.station import run_node
 from battery_swap.swap_moving import MovingSwap
+from battery_swap.swap_rack_test import RackTest
 from battery_swap.swap_two_slot import TwoSlotSwap
 
-MODES = {'two_slot': TwoSlotSwap, 'moving': MovingSwap}
+MODES = {'two_slot': TwoSlotSwap, 'moving': MovingSwap, 'rack_test': RackTest}
 
 
 def main(args=None):
