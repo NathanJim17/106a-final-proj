@@ -30,8 +30,9 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 # The rack in the lab: pack-top centers in base_link [x1, y1, z1, x2, y2, z2] (12/7: the sim's spot, y 0.335 /
-# 0.405, is off the lab table's edge, so 10 cm farther onto the table)
-LAB_RACK_BAYS = [-0.35, 0.435, -0.153, -0.35, 0.505, -0.153]
+# 0.405, is off the lab table's edge, so 10 cm farther onto the table; and the arm grabbed 3 cm above the packs,
+# so pack tops at -0.183)
+LAB_RACK_BAYS = [-0.35, 0.435, -0.183, -0.35, 0.505, -0.183]
 
 # What the TurtleBot does at the station in each mode
 DRIVER = {

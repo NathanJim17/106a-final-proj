@@ -7,10 +7,11 @@
 frame_id: base_link
 
 world_obstacles:
-  # Table top measured 0.19 m below the arm's base (12/3): box top at z -0.19
+  # Table top: measured 0.19 m below the arm's base (12/3), but the packs in the rack sit 3 cm lower than
+  # that (12/7), so the box top is at z -0.22. At -0.19 the gripper box would hit it reaching for a pack.
   - id: table
     size: [2.0, 2.5, 0.05]
-    center: [0.0, 0.00, -0.215]
+    center: [0.0, 0.00, -0.245]
 
   - id: wall
     size: [2.00, 0.50, 3.00]
