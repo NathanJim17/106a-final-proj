@@ -51,9 +51,9 @@ def nodes(context):
         }.items(),
     )
 
-    # Camera TF: wrist_3_link -> camera_depth_optical_frame, the frame the RealSense cloud is in (lab 5's,
-    # used for the 12/4 pick test). battery_swap's own tf names it camera_optical_frame, which nothing uses.
-    tf_node = Node(package='planning', executable='tf', name='camera_tf', output='screen')
+    # Camera TF: wrist_3_link -> camera_link, the root of the RealSense's own frames, so the point cloud
+    # (camera_depth_optical_frame) and the ArUco tags (camera_color_optical_frame) both connect to base_link
+    tf_node = Node(package='battery_swap', executable='tf', name='camera_tf', output='screen')
 
     moveit_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
