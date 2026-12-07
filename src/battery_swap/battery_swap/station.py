@@ -43,16 +43,17 @@ class BatterySwapNode(Node):
 
         # ---- Where things are: pack-top centers in base_link (m) ----
         # Flat lists, because a ROS parameter can't be a list of points: [x1, y1, z1, x2, y2, z2, ...]
-        # Defaults = the sim, with the printed packs and the second plate (12/6): rack bays 14 cm apart on the
-        # table; tray slots 70 mm apart along the robot (packs lying across it), plate top 21.25 cm above the table
-        bays = param('rack_bays', [-0.21, 0.36, -0.138, -0.35, 0.36, -0.138, -0.49, 0.36, -0.138]).value
+        # Defaults = the sim, with the printed packs and plates (12/7). Rack: the team's first plate lying flat on
+        # the table, 2 pockets 70 mm apart (packs along the lane). Tray: the second plate on the TurtleBot, slots
+        # 70 mm apart along the robot (packs lying across it), plate top 21.25 cm above the table
+        bays = param('rack_bays', [-0.35, 0.335, -0.153, -0.35, 0.405, -0.153]).value
         slots = param('tray_slots', [0.028, 0.64, 0.0553, -0.042, 0.64, 0.0553]).value
         self.rack_bays = [bays[i:i + 3] for i in range(0, len(bays), 3)]
         self.tray_slots = [slots[i:i + 3] for i in range(0, len(slots), 3)]  # with the robot at station_x
         self.station_x = param('station_x', 0.65).value  # must match amr_driver's station_x
 
         # ---- What's where (the station updates these as it moves packs) ----
-        self.rack = list(param('rack_state', ['charged', 'charged', 'empty']).value)
+        self.rack = list(param('rack_state', ['charged', 'empty']).value)
         self.tray = list(param('tray_state', ['full', 'empty']).value)
         # A dead pack put in the rack counts as charged again after this many seconds (the packs are
         # dummies, so this just keeps the demo going). The arm takes the pack that's charged longest.

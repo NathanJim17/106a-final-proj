@@ -21,10 +21,11 @@ world_obstacles:
     size: [4.0, 4.0, 0.02]
     center: [0.0, 0.0, -0.93]
 
-  # Battery rack pad, parallel to the lane (the packs are left out: the fingertips go beside them)
+  # Battery rack: the team's first plate flat on the table, plate + 5 mm walls (the packs are left out:
+  # the fingertips go beside them)
   - id: rack
-    size: [0.40, 0.07, 0.02]
-    center: [0.35, -0.36, -0.18]
+    size: [0.1435, 0.127, 0.01]
+    center: [0.35, -0.37, -0.185]
 
   # TurtleBot parked at the station (odom x 0.65, right in front of the arm), up to its plate's walls
   # (deck + 61 mm legs and plate + 5 mm walls = 0.2175 m above the table). Robot x -0.107 to 0.054, and
