@@ -199,8 +199,10 @@ class BatterySwapNode(Node):
     def put_back(self, bay):
         """The swap is off before it started: return the charged pack to its bay."""
         x, y, top = self.rack_bays[bay]
+        failed_at = self.stage  # keep what failed for the summary, not the putting back
         if self.place(x, y, top, 'charged pack back into bay %d' % bay):
             self.rack[bay] = 'charged'
+            self.stage = failed_at
         else:
             self.get_logger().error(f'Could not put the charged pack back into bay {bay}: reset the packs by hand '
                                     'and restart (or set rack_state / tray_state)')
