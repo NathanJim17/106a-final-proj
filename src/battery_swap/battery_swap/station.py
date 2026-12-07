@@ -2,7 +2,7 @@
 
 BatterySwapNode holds the parameters, the TurtleBot messages (/swap_request -> /swap_status), the rack and
 tray bookkeeping, and the arm moves: pick, place, MoveIt moves, the gripper and the ArUco tag lookup.
-Each swap mode is a subclass with its own swap(): swap_two_slot.py, swap_one_spot.py, swap_moving.py.
+Each swap mode is a subclass with its own swap(): swap_two_slot.py, swap_moving.py.
 main.py picks one by swap_mode.
 
 All positions are pack-TOP centers in base_link (m). The station keeps track of which bays and slots
@@ -80,11 +80,10 @@ class BatterySwapNode(Node):
         # keep it in range; +90 and +180 would run it into its limit partway along the tray.
         self.grip_yaw = math.radians(param('grip_yaw', -90.0).value)
         self.tray_grip_yaw = math.radians(param('tray_grip_yaw', -180.0).value)
-        self.swap_mode = param('swap_mode', 'two_slot').value  # 'two_slot', 'one_spot' or 'moving' (see main.py)
+        self.swap_mode = param('swap_mode', 'two_slot').value  # 'two_slot' or 'moving' (see main.py)
 
         # ---- Camera on the wrist: block_detector readings of the pack on the TurtleBot ----
         self.camera_offset = list(param('camera_offset', [0.025, 0.13]).value)  # camera vs flange, base_link, grip_yaw 0
-        self.robot_readings = []  # recent (x, y, top) of the pack on the TurtleBot
         self.tray_seen = []  # moving mode: (camera time, x, y, top) of the pack on the TurtleBot, newest last
         self.create_subscription(PointStamped, param('tray_pose_topic', '/tray_cube_pose').value,
                                  self.robot_pack_callback, 10)
@@ -125,7 +124,6 @@ class BatterySwapNode(Node):
             self.joint_state = msg
 
     def robot_pack_callback(self, msg: PointStamped):
-        self.robot_readings = (self.robot_readings + [(msg.point.x, msg.point.y, msg.point.z)])[-5:]
         # When the camera took it (the camera is on this computer, so its clock matches ours)
         t = rclpy.time.Time.from_msg(msg.header.stamp).nanoseconds * 1e-9 or self.now()
         self.tray_seen = (self.tray_seen + [(t, msg.point.x, msg.point.y, msg.point.z)])[-30:]

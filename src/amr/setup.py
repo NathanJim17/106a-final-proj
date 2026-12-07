@@ -26,7 +26,6 @@ setup(
         'console_scripts': [
             'virtual_battery = amr.virtual_battery:main',
             'amr_driver = amr.amr_driver:main',
-            'fake_station = amr.fake_station:main',
         ],
     },
 )

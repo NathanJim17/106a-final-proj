@@ -30,7 +30,6 @@ setup(
     entry_points={
         'console_scripts': [
             'main = battery_swap.main:main',
-            'pick_place_test = battery_swap.pick_place_test:main',
             'tf = battery_swap.static_tf_transform:main',
         ],
     },

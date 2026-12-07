@@ -4,8 +4,8 @@ One swap, from the arm's side:
   1. Wait for "REQUEST" from the TurtleBot (/swap_request).
   2. Pick a charged pack from the rack, move above the station, answer "READY".
   3. Wait for "STOPPED": the TurtleBot is parked in front of the arm.
-  4. Find the tray: from the ArUco tag if the camera sees it, otherwise from tray_slots shifted by
-     how far past station_x the robot stopped (/odom).
+  4. Find the tray from the ArUco tag. If the camera doesn't see it, put the charged pack back and say
+     "FAILED" (the TurtleBot asks again). use_aruco:=false finds it from /odom instead (no camera).
   5. "SWAPPING": put the charged pack in the tray's empty slot, pull the dead pack from the other.
   6. Carry the dead pack over the rack's empty bay, THEN say "CLEAR" and "DONE". The TurtleBot drives
      on under where the arm just was, so the arm has to be out of the way first.
@@ -53,6 +53,8 @@ class TwoSlotSwap(BatterySwapNode):
             self.get_logger().warn(f'No STOPPED within {self.stop_timeout:.0f} s')
             return self.put_back(bay)
         slots = self.find_tray()
+        if slots is None:
+            return self.put_back(bay)
         empty = self.tray.index('empty')
         full = 1 - empty
 
@@ -90,7 +92,7 @@ class TwoSlotSwap(BatterySwapNode):
                 max(tops) + 2 * self.hover + self.fingertip_length)
 
     def find_tray(self):
-        """Where the tray slots are right now (pack-top centers in base_link)."""
+        """Where the tray slots are right now (pack-top centers in base_link). None if the tag isn't seen."""
         if self.use_aruco:
             deadline = time.time() + 3.0
             last = None
@@ -105,7 +107,9 @@ class TwoSlotSwap(BatterySwapNode):
                                 for (dx, dy), slot in zip(self.tag_to_slots, self.tray_slots)]
                     last = (tx, ty)
                 time.sleep(0.2)
-            self.get_logger().warn('ArUco tag not seen holding still: using tray_slots and /odom')
+            self.get_logger().error(f'ArUco tag {self.tag_id} not seen holding still within 3 s: not swapping')
+            return None
+        # use_aruco:=false: tray_slots, shifted by how far past station_x the robot stopped (/odom).
         # The robot drives toward base_link +x, so stopping past station_x moves the tray +x
         shift = 0.0 if self.odom_x is None else self.odom_x - self.station_x
         self.get_logger().info(f'Tray from tray_slots, shifted {shift * 100:+.1f} cm by /odom')

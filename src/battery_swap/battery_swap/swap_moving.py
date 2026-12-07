@@ -27,7 +27,6 @@ class MovingSwap(BatterySwapNode):
         super().__init__()
         param = self.declare_parameter
         # ---- moving mode: swap while the TurtleBot drives past (amr_driver stop_at_station:=false) ----
-        self.arrive_timeout = param('arrive_timeout', 120.0).value  # s to wait for ARRIVING after READY
         self.track_dt = param('track_dt', 0.1).value  # s between the trajectory's waypoints
         self.transit_time = param('transit_time', 2.0).value  # s from the watch point onto the tray (and off)
         self.vertical_time = param('vertical_time', 1.0).value  # s for each descend and each lift
@@ -43,7 +42,6 @@ class MovingSwap(BatterySwapNode):
         # line, so the flange stays close to the arm
         self.watch_yaw = math.radians(param('watch_yaw', 0.0).value)
         self.measure_timeout = param('measure_timeout', 8.0).value  # s to get a steady look at the dead pack
-        self.max_tray_offset = param('max_tray_offset', 0.06).value  # m: a bigger correction = saw something else
         self.max_reach_x = param('max_reach_x', 0.25).value  # base_link x the arm can still follow the tray to
         self.tray_offset = (0.0, 0.0, 0.0)  # measured tray minus odom's guess (x, y, top)
 
@@ -73,9 +71,8 @@ class MovingSwap(BatterySwapNode):
         self.say('READY')
 
         # 2) The TurtleBot is on its way: measure how fast it's coming, then where the dead pack really is
-        if not self.wait_for_message('ARRIVING', self.arrive_timeout):
-            self.get_logger().warn(f'No ARRIVING within {self.arrive_timeout:.0f} s')
-            return self.put_back(bay)
+        if not self.wait_for_message('ARRIVING'):
+            return False  # only when shutting down
         motion = self.steady_motion()
         if motion is None:
             self.get_logger().error('The TurtleBot never settled at a steady speed toward the station')
@@ -179,10 +176,6 @@ class MovingSwap(BatterySwapNode):
                     dx, dy, dz = (float(v) for v in last.mean(axis=0))
                     self.get_logger().info(f'Camera: dead pack is {dx * 1000:+.0f} mm along the lane, '
                                            f'{dy * 1000:+.0f} mm across, {dz * 1000:+.0f} mm up from odom\'s guess')
-                    if max(abs(dx), abs(dy), abs(dz)) > self.max_tray_offset:
-                        self.get_logger().error('That is too far off to be the dead pack: check the tray '
-                                                'block_detector (heights) and tray_slots')
-                        return False
                     self.tray_offset = (dx, dy, dz)
                     return True
             time.sleep(0.05)
