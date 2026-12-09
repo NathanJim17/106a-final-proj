@@ -39,7 +39,7 @@ LAB_RACK_BAYS = [-0.35, 0.455, -0.183, -0.35, 0.525, -0.183]
 # The TurtleBot's slots when it stops: [x1, y1, z1, x2, y2, z2] in base_link. x and y only set where the arm
 # waits holding the charged pack (the real x, y come from the tag): 12/9, y 10 cm nearer the arm than the sim's
 # 0.64, because the tag was often just out of the camera's view. z = pack tops: 5 cm lower than the sim's 0.0553
-LAB_TRAY_SLOTS = [0.028, 0.54, 0.0053, -0.042, 0.54, 0.0053]
+LAB_TRAY_SLOTS = [0.028, 0.54, 0.03, -0.042, 0.54, 0.03]
 
 # Where the TurtleBot stops at the arm, in its odom x (m from where its bringup started). 12/8: 30 cm past
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
@@ -116,7 +116,7 @@ def nodes(context):
                      'tray_grip_yaw': 0.0,
                      'station_x': LAB_STATION_X,
                      'tray_slots': LAB_TRAY_SLOTS,
-                     'tag_to_slots': [0.043, -0.06, -0.027, -0.06]}],
+                     'tag_to_slots': [0.043, 0.67, -0.027, 0.67]}],
     )
 
     actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,
