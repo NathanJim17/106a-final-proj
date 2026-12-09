@@ -34,6 +34,10 @@ from launch_ros.actions import Node
 # so pack tops at -0.183)
 LAB_RACK_BAYS = [-0.35, 0.525, -0.183, -0.35, 0.595, -0.183]
 
+# Where the TurtleBot stops at the arm, in its odom x (m from where its bringup started). 12/8: 30 cm past
+# the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
+LAB_STATION_X = 0.95
+
 # What the TurtleBot does at the station in each mode
 DRIVER = {
     'two_slot': {'stop_at_station': True},  # stops at the arm
@@ -103,6 +107,7 @@ def nodes(context):
                      # turns to 0 (camera 13 cm toward the computer, right above the tag) instead of -180,
                      # and the slots are 13 cm toward the arm from the tag
                      'tray_grip_yaw': 0.0,
+                     'station_x': LAB_STATION_X,
                      'tag_to_slots': [0.043, -0.13, -0.027, -0.13]}],
     )
 
@@ -131,7 +136,7 @@ def nodes(context):
     if turtlebot and DRIVER[mode] is not None:
         # The TurtleBot side, run from this computer (it drives the TurtleBot over the network)
         actions.append(Node(package='amr', executable='virtual_battery', output='screen'))
-        actions.append(Node(package='amr', executable='amr_driver', output='screen', parameters=[DRIVER[mode]]))
+        actions.append(Node(package='amr', executable='amr_driver', output='screen', parameters=[DRIVER[mode], {'station_x': LAB_STATION_X}]))
 
     return actions
 
