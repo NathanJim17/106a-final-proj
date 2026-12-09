@@ -117,7 +117,7 @@ def nodes(context):
                      'tray_grip_yaw': 0.0,
                      'station_x': LAB_STATION_X,
                      'tray_slots': LAB_TRAY_SLOTS,
-                     'tag_to_slots': [0.08, 0.11, 0.02, 0.11]}],
+                     'tag_to_slots': [0.135, 0.125, 0.055, 0.135]}],
     )
 
     actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,
