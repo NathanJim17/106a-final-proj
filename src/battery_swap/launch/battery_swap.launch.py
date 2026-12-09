@@ -113,6 +113,7 @@ def nodes(context):
                      # Lab, 12/8: over the TurtleBot the wrist turns to 0 (camera toward the computer, where it
                      # sees tag 2 from the waiting spot) instead of -180. The slots are 6 cm toward the arm
                      # from the tag (12/9: -0.13 placed it 7 cm too close to the arm)
+                     'velocity_scaling': 0.6,  # 12/9: twice the 0.3 default, for a faster swap
                      'tray_grip_yaw': 0.0,
                      'station_x': LAB_STATION_X,
                      'tray_slots': LAB_TRAY_SLOTS,
