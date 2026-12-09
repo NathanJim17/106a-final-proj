@@ -57,8 +57,8 @@ class BatterySwapNode(Node):
         self.tray = list(param('tray_state', ['full', 'empty']).value)
 
         # ---- ArUco tag on the TurtleBot (its id; the camera's node publishes TF ar_marker_<id>) ----
-        # DICT_5X5_250 id 4, 55 mm, flat on the robot's top deck on the arm side
-        self.tag_id = param('tag_id', 4).value
+        # DICT_5X5_250 id 2, 55 mm, flat on the robot's top deck on the arm side
+        self.tag_id = param('tag_id', 2).value
 
         # ---- Gripper and motion ----
         self.fingertip_length = param('fingertip_length', 0.157).value  # flange -> fingertips (Robotiq Hand-E)
