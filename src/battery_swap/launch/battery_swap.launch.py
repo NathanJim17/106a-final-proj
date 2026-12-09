@@ -37,9 +37,10 @@ from launch_ros.actions import Node
 LAB_RACK_BAYS = [-0.35, 0.455, -0.183, -0.35, 0.525, -0.183]
 
 # The TurtleBot's slots when it stops: [x1, y1, z1, x2, y2, z2] in base_link. x and y only set where the arm
-# waits holding the charged pack (the real x, y come from the tag): 12/9, y 10 cm nearer the arm than the sim's
-# 0.64, because the tag was often just out of the camera's view. z = pack tops: 5 cm lower than the sim's 0.0553
-LAB_TRAY_SLOTS = [0.028, 0.54, 0.03, -0.042, 0.54, 0.03]
+# waits holding the charged pack (the real x, y come from the tag). 12/9: y 0.80, so with the wrist at -180 the
+# camera (13 cm toward the arm from the gripper) is at y 0.67, the spot where it saw the tag well with the wrist
+# at 0 and the gripper at 0.54. z = pack tops.
+LAB_TRAY_SLOTS = [0.028, 0.80, 0.03, -0.042, 0.80, 0.03]
 
 # Where the TurtleBot stops at the arm, in its odom x (m from where its bringup started). 12/8: 30 cm past
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
@@ -110,11 +111,9 @@ def nodes(context):
         name='battery_swap',
         output='screen',
         parameters=[{'swap_mode': mode, 'gripper_starts_closed': gripper_closed, 'rack_bays': LAB_RACK_BAYS,
-                     # Lab, 12/8: over the TurtleBot the wrist turns to 0 (camera toward the computer, where it
-                     # sees tag 2 from the waiting spot) instead of -180. The slots are 6 cm toward the arm
-                     # from the tag (12/9: -0.13 placed it 7 cm too close to the arm)
-                     'velocity_scaling': 1.0,  # 12/9: twice the 0.3 default, for a faster swap
-                     'tray_grip_yaw': 0.0,
+                     # Over the TurtleBot the wrist is at the default -180 (camera toward the arm): at 0 the
+                     # camera mount ran into the computer box and IK failed (12/9)
+                     'velocity_scaling': 1.0,  # 12/9: the joints' full speed (default 0.3)
                      'station_x': LAB_STATION_X,
                      'tray_slots': LAB_TRAY_SLOTS,
                      'tag_to_slots': [0.135, 0.125, 0.055, 0.135]}],
