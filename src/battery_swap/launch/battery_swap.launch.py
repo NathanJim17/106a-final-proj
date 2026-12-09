@@ -32,7 +32,9 @@ from launch_ros.actions import Node
 # The rack in the lab: pack-top centers in base_link [x1, y1, z1, x2, y2, z2] (12/7: the sim's spot, y 0.335 /
 # 0.405, is off the lab table's edge, so 10 cm farther onto the table; and the arm grabbed 3 cm above the packs,
 # so pack tops at -0.183)
-LAB_RACK_BAYS = [-0.35, 0.525, -0.183, -0.35, 0.595, -0.183]
+# 12/9: the arm went to the pocket nearer the computer for bay 0, so the pockets are one pocket (7 cm) nearer
+# the arm than 0.525 / 0.595: bay 0 (charged pack, nearer the arm) at 0.455, bay 1 at 0.525
+LAB_RACK_BAYS = [-0.35, 0.455, -0.183, -0.35, 0.525, -0.183]
 
 # Where the TurtleBot stops at the arm, in its odom x (m from where its bringup started). 12/8: 30 cm past
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
