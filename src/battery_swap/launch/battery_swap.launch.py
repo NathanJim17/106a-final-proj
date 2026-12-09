@@ -36,9 +36,10 @@ from launch_ros.actions import Node
 # the arm than 0.525 / 0.595: bay 0 (charged pack, nearer the arm) at 0.455, bay 1 at 0.525
 LAB_RACK_BAYS = [-0.35, 0.455, -0.183, -0.35, 0.525, -0.183]
 
-# The TurtleBot's slots when it stops: [x1, y1, z1, x2, y2, z2] in base_link. x and y are the sim's (only where
-# the arm waits; the real x, y come from the tag). z = pack tops: 12/9, 5 cm lower than the sim's 0.0553
-LAB_TRAY_SLOTS = [0.028, 0.64, 0.0053, -0.042, 0.64, 0.0053]
+# The TurtleBot's slots when it stops: [x1, y1, z1, x2, y2, z2] in base_link. x and y only set where the arm
+# waits holding the charged pack (the real x, y come from the tag): 12/9, y 10 cm nearer the arm than the sim's
+# 0.64, because the tag was often just out of the camera's view. z = pack tops: 5 cm lower than the sim's 0.0553
+LAB_TRAY_SLOTS = [0.028, 0.54, 0.0053, -0.042, 0.54, 0.0053]
 
 # Where the TurtleBot stops at the arm, in its odom x (m from where its bringup started). 12/8: 30 cm past
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
