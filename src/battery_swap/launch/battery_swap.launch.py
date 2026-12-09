@@ -106,11 +106,11 @@ def nodes(context):
         output='screen',
         parameters=[{'swap_mode': mode, 'gripper_starts_closed': gripper_closed, 'rack_bays': LAB_RACK_BAYS,
                      # Lab, 12/8: over the TurtleBot the wrist turns to 0 (camera toward the computer, where it
-                     # sees tag 2 from the waiting spot) instead of -180. The TurtleBot's body and slots are
-                     # 13 cm toward the computer from the tag.
+                     # sees tag 2 from the waiting spot) instead of -180. The slots are 13 cm toward the arm from
+                     # the tag (12/9: +0.13 placed the pack mirrored about the tag in y; x and z were right).
                      'tray_grip_yaw': 0.0,
                      'station_x': LAB_STATION_X,
-                     'tag_to_slots': [0.043, 0.13, -0.027, 0.13]}],
+                     'tag_to_slots': [0.043, -0.13, -0.027, -0.13]}],
     )
 
     actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,
