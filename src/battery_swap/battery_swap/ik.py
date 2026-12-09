@@ -49,7 +49,9 @@ class IKPlanner(Node):
     def compute_ik(self, current_joint_state, x, y, z,
                    qx=0.0, qy=1.0, qz=0.0, qw=0.0): # Think about why the default quaternion is like this. Why is qy=1?
         pose = PoseStamped()
-        pose.header.frame_id = 'base_link'
+        # MoveIt's own frame (= base_link for the UR, no offset): no TF lookup, so a TurtleBot's base_link
+        # on the same domain can't break IK (it did: code -21, frame transform failure)
+        pose.header.frame_id = 'world'
          # TODO: There are multiple parts/lines to fill here!
         pose.pose.position = Point(x=x, y=y, z=z)
         pose.pose.orientation = Quaternion(x=qx, y=qy, z=qz, w=qw)
@@ -133,7 +135,7 @@ class IKPlanner(Node):
         the gripper around on the way and knock the pack over.
         """
         req = GetCartesianPath.Request()
-        req.header.frame_id = 'base_link'
+        req.header.frame_id = 'world'  # see compute_ik
         req.start_state.joint_state = current_joint_state
         req.start_state.is_diff = True
         req.group_name = 'ur_manipulator'
