@@ -34,6 +34,11 @@ from launch_ros.actions import Node
 # so pack tops at -0.183)
 LAB_RACK_BAYS = [-0.35, 0.525, -0.183, -0.35, 0.595, -0.183]
 
+# The TurtleBot's slots when it stops at the arm: pack-top centers in base_link [x1, y1, z1, x2, y2, z2].
+# The arm waits above their middle to see the ArUco tag; the real slots then come from the tag.
+# (12/8: 10 cm closer to the computer than the sim's y 0.64, where the camera couldn't see the tag)
+LAB_TRAY_SLOTS = [0.028, 0.74, 0.0553, -0.042, 0.74, 0.0553]
+
 # What the TurtleBot does at the station in each mode
 DRIVER = {
     'two_slot': {'stop_at_station': True},  # stops at the arm
@@ -98,7 +103,8 @@ def nodes(context):
         executable='main',
         name='battery_swap',
         output='screen',
-        parameters=[{'swap_mode': mode, 'gripper_starts_closed': gripper_closed, 'rack_bays': LAB_RACK_BAYS}],
+        parameters=[{'swap_mode': mode, 'gripper_starts_closed': gripper_closed, 'rack_bays': LAB_RACK_BAYS,
+                     'tray_slots': LAB_TRAY_SLOTS}],
     )
 
     actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,
