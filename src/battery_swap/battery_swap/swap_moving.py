@@ -24,6 +24,7 @@ still has speed (allow_nonzero_velocity_at_trajectory_end is false), so it has t
 replaces it long before that. If the commands stop, the arm stops. If the controller keeps rejecting them, the
 pass fails (instead of 'tracking' an arm that isn't moving).
 """
+import collections
 import math
 import queue
 import time
@@ -167,6 +168,9 @@ class MovingSwap(BatterySwapNode):
             return 'failed'
         integral, xi_prev = np.zeros(6), None
         self.servo_sent, self.servo_rejected, self.servo_accepted = 0, 0, 0
+        # How each accepted command ended, by the controller's error string ('' = ran to the end)
+        self.servo_endings = collections.Counter()
+        q_start, p_start = self.joint_positions(), None
         phase, lined_up_since, grip_future, grip_started = 'align', None, None, None
         lost_warned, last_log = False, 0.0
         t_prev = time.time()
@@ -209,6 +213,11 @@ class MovingSwap(BatterySwapNode):
                 self.get_logger().error('No joint states / flange TF: cannot servo')
                 return 'failed'
             p = g[:3, 3]
+            if p_start is None:
+                p_start = p.copy()
+                q_start = q.copy() if q_start is None else q_start
+                self.get_logger().info(f'Servo start: joints {np.round(q, 3).tolist()}, flange '
+                                       f'{np.round(p, 3).tolist()}')
 
             # The lab 7 workspace controller
             xi = error_twist(pose_matrix((x_d, y_d, goal_z), R_d), g)
@@ -243,6 +252,11 @@ class MovingSwap(BatterySwapNode):
                                        f'fastest joint {np.abs(qd).max():.3f} rad/s, commands '
                                        f'{self.servo_accepted} accepted / {self.servo_rejected} rejected '
                                        f'of {self.servo_sent}')
+                # Did the arm actually move? (commanded vs measured)
+                self.get_logger().info(
+                    f'  commanded joint speeds {np.round(qd, 3).tolist()} rad/s; since the start the joints moved '
+                    f'{np.round(q - q_start, 3).tolist()} rad and the flange {np.linalg.norm(p - p_start) * 1000:.0f} mm; '
+                    f'J condition {np.linalg.cond(J):.0f}; command endings {dict(self.servo_endings)}')
             if phase == 'align':
                 if e_xy < self.tolerance and abs(e_z) < 0.005:
                     lined_up_since = lined_up_since or time.time()
@@ -382,10 +396,20 @@ class MovingSwap(BatterySwapNode):
         self.servo_sent += 1
         self.exec_ac.send_goal_async(goal).add_done_callback(self._servo_goal_response)
 
+    def _servo_result(self, future):
+        res = future.result()
+        if res is None:
+            self.servo_endings['no result'] += 1
+            return
+        text = res.result.error_string or ('ran to the end' if res.result.error_code == 0 else
+                                           f'error code {res.result.error_code}')
+        self.servo_endings[text[:80]] += 1
+
     def _servo_goal_response(self, future):
         handle = future.result()
         if handle is not None and handle.accepted:
             self.servo_accepted += 1
+            handle.get_result_async().add_done_callback(self._servo_result)
         else:
             self.servo_rejected += 1
             self.get_logger().warn('Servo command rejected by the trajectory controller', throttle_duration_sec=1.0)
