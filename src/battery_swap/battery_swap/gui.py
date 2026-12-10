@@ -4,8 +4,8 @@ Block 1: the battery panel. It shows the dummy pack's level from /swap_battery a
 icon, a percentage, and the Apple mascot. The Drain button calls /drain_battery.
 Block 2: the swap stepper. It follows the handshake on /swap_request and /swap_status and
 lights up each of the 7 steps as its message arrives.
-Block 3: the camera panels. The UR7e wrist RealSense (raw image) and the TurtleBot's Pi camera
-(compressed, since it comes over WiFi).
+Block 3: the camera panels. The UR7e wrist RealSense and the TurtleBot's Pi camera, which publishes
+under the robot's name like in the labs (/apple/image_raw).
 Block 4: the ArUco tag outline. Tags from /aruco_markers are drawn on the wrist view with the
 camera's intrinsics from camera_info, labeled with their ID and distance.
 """
@@ -205,18 +205,26 @@ class Stepper(QWidget):
 
 
 def image_to_qimage(msg, max_width=960):
-    """sensor_msgs/Image (rgb8 or bgr8) to a QImage, at most max_width wide. Returns None for other
-    encodings. Shrinking by skipping pixels is far cheaper than letting Qt scale a 1920x1080 frame."""
-    formats = {"rgb8": QImage.Format_RGB888, "bgr8": QImage.Format_BGR888}
-    if msg.encoding not in formats:
-        return None
+    """sensor_msgs/Image (rgb8, bgr8, mono8 or YUYV) to a QImage, at most max_width wide. Returns None for
+    other encodings. Shrinking by skipping pixels is far cheaper than letting Qt scale a 1920x1080 frame."""
     rows = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
-    pixels = rows[:, :msg.width * 3].reshape(msg.height, msg.width, 3)
+    if msg.encoding in ("rgb8", "bgr8"):
+        pixels = rows[:, :msg.width * 3].reshape(msg.height, msg.width, 3)
+        fmt = QImage.Format_RGB888 if msg.encoding == "rgb8" else QImage.Format_BGR888
+    elif msg.encoding == "mono8":
+        pixels = cv2.cvtColor(np.ascontiguousarray(rows[:, :msg.width]), cv2.COLOR_GRAY2RGB)
+        fmt = QImage.Format_RGB888
+    elif msg.encoding in ("yuv422_yuy2", "yuyv"):  # what many USB/Pi cameras send raw
+        yuyv = np.ascontiguousarray(rows[:, :msg.width * 2]).reshape(msg.height, msg.width, 2)
+        pixels = cv2.cvtColor(yuyv, cv2.COLOR_YUV2RGB_YUYV)
+        fmt = QImage.Format_RGB888
+    else:
+        return None
     k = -(-msg.width // max_width)  # keep every k-th pixel (ceil division)
     pixels = np.ascontiguousarray(pixels[::k, ::k])
     h, w, _ = pixels.shape
     # .copy() so the QImage owns its pixels after the array is gone
-    return QImage(pixels.data, w, h, 3 * w, formats[msg.encoding]).copy()
+    return QImage(pixels.data, w, h, 3 * w, fmt).copy()
 
 
 def stamp_seconds(stamp):
@@ -364,8 +372,8 @@ class Dashboard(QWidget):
         # ros-humble-compressed-image-transport installed, wrist_topic:=/camera/camera/color/image_raw/compressed
         # gets ~25
         wrist_topic = node.declare_parameter("wrist_topic", "/camera/camera/color/image_raw").value
-        # Pi camera: camera_ros run with -r __ns:=/tb on the TurtleBot. Compressed, since it comes over WiFi
-        tb_topic = node.declare_parameter("tb_topic", "/tb/camera/image_raw/compressed").value
+        # Pi camera: running on the TurtleBot once it's brought up, under its name (labs 4, 6 and 8)
+        tb_topic = node.declare_parameter("tb_topic", "/apple/image_raw").value
         wrist_info_topic = node.declare_parameter("wrist_info_topic", "/camera/camera/color/camera_info").value
         gui_dir = os.path.join(get_package_share_directory("battery_swap"), "gui")
 
