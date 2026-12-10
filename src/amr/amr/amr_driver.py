@@ -196,8 +196,10 @@ class AmrDriver(Node):
                 return
 
             # Stop mode only: at the station, stand still until the arm says CLEAR (or DONE/FAILED).
-            # Tell the arm once that we've stopped, so it can start the swap.
-            if self.stop_at_station and x >= self.station_x and not self.released:
+            # Tell the arm once that we've stopped, so it can start the swap. Once stopped it stays stopped
+            # (announced_stop), even if odom dips back under station_x as it settles: otherwise it would
+            # creep forward again and jolt.
+            if self.stop_at_station and not self.released and (self.announced_stop or x >= self.station_x):
                 self.stop()
                 if not self.announced_stop:
                     self.request("STOPPED")
