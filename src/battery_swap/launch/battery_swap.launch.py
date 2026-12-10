@@ -63,6 +63,9 @@ MOVING_PARAMS = {
     # near the tag's line), 20 cm up the lane from the tag (35 would be out of reach that far out)
     'watch_yaw': -180.0, 'watch_y': 0.80, 'look_ahead': 0.20,
     'pass_speed': MOVING_PASS_SPEED,
+    # Servo through forward_velocity_controller, like lab 7's PID mode: the trajectory controller accepted the
+    # servo's short trajectories but never moved the arm (12/10)
+    'servo_command': 'velocity',
 }
 
 # What the TurtleBot does at the station in each mode

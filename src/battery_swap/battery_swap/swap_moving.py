@@ -18,7 +18,13 @@ speed along the lane. The feedback takes care of the rest (its real speed is a b
 A pass that doesn't work out (tag lost, tray out of reach, the robot went by unseen) isn't a failure: the arm
 rises, goes back to the watch point and carries on with the next pass from where it left off.
 
-The joint speeds go to the UR's trajectory controller as one short trajectory per cycle: at qd for servo_horizon,
+How the joint speeds reach the arm (servo_command):
+  velocity    (the lab, like lab 7's PID mode): switch to forward_velocity_controller for the servoing and publish
+              the speeds to /forward_velocity_controller/commands; zero them and switch back to
+              scaled_joint_trajectory_controller (MoveIt's) as soon as the servoing ends, whichever way it ends.
+              The real trajectory controller accepted the short trajectories below but never moved the arm (12/10).
+  trajectory  (the sim, which has no controller_manager): the joint speeds go to the trajectory controller as one
+              short trajectory per cycle: at qd for servo_horizon,
 then slowing to a stop over another servo_horizon. The real controller rejects a trajectory whose last point
 still has speed (allow_nonzero_velocity_at_trajectory_end is false), so it has to end stopped; the next cycle
 replaces it long before that. If the commands stop, the arm stops. If the controller keeps rejecting them, the
@@ -36,6 +42,8 @@ import rclpy.time
 
 from builtin_interfaces.msg import Duration
 from control_msgs.action import FollowJointTrajectory
+from controller_manager_msgs.srv import SwitchController
+from std_msgs.msg import Float64MultiArray
 from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 
@@ -64,6 +72,12 @@ class MovingSwap(BatterySwapNode):
         self.servo_dt = param('servo_dt', 0.05).value  # s per control cycle (20 Hz)
         self.horizon = param('servo_horizon', 0.2).value  # s each short trajectory reaches ahead
         self.max_joint_speed = param('servo_max_joint_speed', 1.0).value  # rad/s, like lab 7
+        # 'velocity' (the real UR: forward_velocity_controller, like lab 7) or 'trajectory' (the sim)
+        self.servo_command = param('servo_command', 'trajectory').value
+        if self.servo_command not in ('velocity', 'trajectory'):
+            raise ValueError(f'servo_command:={self.servo_command!r}: use velocity or trajectory')
+        self.velocity_pub = self.create_publisher(Float64MultiArray, '/forward_velocity_controller/commands', 10)
+        self.velocity_active = False  # forward_velocity_controller is on (MoveIt can't move the arm meanwhile)
         self.max_speed = param('servo_max_speed', 0.15).value  # m/s of the flange, at most
         self.damping = param('servo_damping', 0.01).value  # damped pseudo-inverse: tames near-singular poses
         self.track_hover = param('track_hover', 0.04).value  # m above the pack tops while lining up over the tray
@@ -159,6 +173,16 @@ class MovingSwap(BatterySwapNode):
         return self.servo(todo)
 
     def servo(self, todo):
+        """Follow the tray (see _servo_loop). With servo_command velocity, the arm is on forward_velocity_controller
+        only while this runs: back on the trajectory controller however it ends."""
+        if self.servo_command == 'velocity' and not self.set_velocity_control(True):
+            return 'failed'
+        try:
+            return self._servo_loop(todo)
+        finally:
+            self.set_velocity_control(False)
+
+    def _servo_loop(self, todo):
         """Follow the tray with the workspace controller and work through todo. 'done', 'moved', 'failed' or
         'shutdown'."""
         F = self.fingertip_length
@@ -235,7 +259,7 @@ class MovingSwap(BatterySwapNode):
             if np.abs(qd).max() > self.max_joint_speed:
                 qd *= self.max_joint_speed / np.abs(qd).max()
             self.send_joint_speeds(q, qd)
-            if self.servo_rejected >= 10 and self.servo_accepted == 0:
+            if self.servo_command == 'trajectory' and self.servo_rejected >= 10 and self.servo_accepted == 0:
                 self.stop_arm()
                 self.get_logger().error(
                     f'The trajectory controller rejected all {self.servo_rejected} servo commands: the arm never '
@@ -379,9 +403,38 @@ class MovingSwap(BatterySwapNode):
             return None
         return np.array([js.position[js.name.index(j)] for j in JOINTS])
 
+    def set_velocity_control(self, on):
+        """Switch between forward_velocity_controller (on) and scaled_joint_trajectory_controller. Always zeroes the
+        speeds first. True if the arm is now on the one asked for."""
+        if self.servo_command != 'velocity' or on == self.velocity_active:
+            return True
+        self.velocity_pub.publish(Float64MultiArray(data=[0.0] * 6))
+        velocity, trajectory = 'forward_velocity_controller', 'scaled_joint_trajectory_controller'
+        req = SwitchController.Request()
+        req.activate_controllers = [velocity if on else trajectory]
+        req.deactivate_controllers = [trajectory if on else velocity]
+        req.strictness = SwitchController.Request.STRICT
+        req.activate_asap = True
+        if not self.switch_cli.wait_for_service(timeout_sec=2.0):
+            self.get_logger().error('No /controller_manager/switch_controller: cannot switch controllers')
+            return False
+        res = self.wait_for(self.switch_cli.call_async(req), timeout=5.0)
+        if res is None or not res.ok:
+            self.get_logger().error(f'Could not switch to {req.activate_controllers[0]} (from '
+                                    f'{req.deactivate_controllers[0]}): check `ros2 control list_controllers`')
+            return False
+        self.velocity_active = on
+        self.get_logger().info(f'Switched to {req.activate_controllers[0]}')
+        return True
+
     def send_joint_speeds(self, q, qd):
-        """Run the joints at qd for servo_horizon s, then slow to a stop over another servo_horizon (the next
-        cycle replaces it well before then). Counts what the controller accepts and rejects."""
+        """Run the joints at qd. velocity: straight to forward_velocity_controller. trajectory: for servo_horizon s,
+        then slowing to a stop over another servo_horizon (the next cycle replaces it well before then), counting
+        what the controller accepts and rejects."""
+        if self.servo_command == 'velocity':
+            self.servo_sent += 1
+            self.velocity_pub.publish(Float64MultiArray(data=qd.tolist()))
+            return
         T = self.horizon
 
         def point(positions, velocities, t):
@@ -415,7 +468,11 @@ class MovingSwap(BatterySwapNode):
             self.get_logger().warn('Servo command rejected by the trajectory controller', throttle_duration_sec=1.0)
 
     def stop_arm(self):
-        """Hold the arm where it is (ends the servoing)."""
+        """Hold the arm where it is (ends the servoing). velocity: zero speeds, then back to the trajectory
+        controller, so MoveIt can move it again."""
+        if self.servo_command == 'velocity':
+            self.velocity_pub.publish(Float64MultiArray(data=[0.0] * 6))
+            return self.set_velocity_control(False)
         q = self.joint_positions()
         if q is None:
             return False
