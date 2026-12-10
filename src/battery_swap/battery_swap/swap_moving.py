@@ -83,11 +83,11 @@ class MovingSwap(BatterySwapNode):
         self.track_hover = param('track_hover', 0.04).value  # m above the pack tops while lining up over the tray
         # When to put the pack down: within servo_tolerance of the slot (x, y) and servo_z_tolerance of the hover,
         # on a fresh tag reading, for confirm_time without a break. 12/10: 5 mm / 5 mm / 0.5 s never happened on
-        # the real arm with a moving tray and a noisy tag; 1 cm / 1 cm / 0.25 s still hovered a while; now 2 cm (12/10)
-        self.tolerance = param('servo_tolerance', 0.02).value  # m from the slot = lined up
-        self.z_tolerance = param('servo_z_tolerance', 0.02).value  # m from the hover height = lined up
+        # the real arm with a moving tray and a noisy tag; 1 cm / 1 cm / 0.25 s still hovered a while; 2 cm too loose; back to 1.5 cm (12/10)
+        self.tolerance = param('servo_tolerance', 0.015).value  # m from the slot = lined up
+        self.z_tolerance = param('servo_z_tolerance', 0.015).value  # m from the hover height = lined up
         self.confirm_time = param('confirm_time', 0.1).value  # s lined up before going down (= confident)
-        self.lost_tolerance = param('servo_lost_tolerance', 0.03).value  # m off while lowering -> back up, line up again
+        self.lost_tolerance = param('servo_lost_tolerance', 0.02).value  # m off while lowering -> back up, line up again
         self.tag_timeout = param('tag_timeout', 0.5).value  # s without a tag reading = lost
         # ...but keep following the slot from the last reading (moved on at pass_speed) for this long before giving up
         # the pass: the lab camera lost the tag right as the gripper got over the slot, and while the arm moved fast
