@@ -105,15 +105,15 @@ class MovingSwap(BatterySwapNode):
         # straight to the release height (12/10: it came down fast and went lower than asked)
         self.place_descent_speed = param('place_descent_speed', 0.02).value
         # Slot x (base_link) where the arm may follow the tray: before track_x_min it's out of reach (keep
-        # waiting), past track_x_max it gives up the pass
-        self.track_x_min = param('track_x_min', -0.15).value
+        # waiting), past track_x_max it gives up the pass. 12/10: -0.15 -> -0.20 (start 5 cm sooner)
+        self.track_x_min = param('track_x_min', -0.20).value
         self.track_x_max = param('track_x_max', 0.22).value
         # Start servoing as soon as the tag is seen, even with the slot before track_x_min (12/10: it saw the tag
         # ~8 s before the slot came in reach): the arm goes over x track_x_min and waits there
         # (lined up in y), then follows the slot once it gets there. false: wait at the watch point until then.
         self.preposition = param('preposition', True).value
-        # Aim this many seconds of pass_speed ahead of the slot: the control loop always runs a little behind
-        self.servo_lead = param('servo_lead', 0.1).value
+        # Aim this many seconds of pass_speed ahead of the slot: the control loop always runs a little behind. 12/10: 0.06 s = 3 mm at 5 cm/s (0.1 s led too much past 3 cm/s)
+        self.servo_lead = param('servo_lead', 0.06).value
         # (Holding the charged pack, the arm stays at the height the servoing started at while the slot isn't in reach
         # yet, and comes down to the hover the moment it is: see _servo_loop)
 
