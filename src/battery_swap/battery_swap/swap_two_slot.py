@@ -40,7 +40,7 @@ class TwoSlotSwap(BatterySwapNode):
         bay = ready[0]
         if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
             return False
-        self.rack[bay] = 'empty'
+        self.set_rack(bay, 'empty')
         watch = self.station_watch_point()
         self.stage = 'moving above the station with the charged pack'
         if not self.move_to(*watch, yaw=self.tray_grip_yaw):
@@ -63,10 +63,10 @@ class TwoSlotSwap(BatterySwapNode):
         self.say('SWAPPING')
         if not self.place(*slots[empty], 'charged pack into tray slot %d' % empty, yaw=self.tray_grip_yaw):
             return False
-        self.tray[empty] = 'full'
+        self.set_tray(empty, 'full')
         if not self.pick(*slots[full], 'dead pack from tray slot %d' % full, yaw=self.tray_grip_yaw):
             return False
-        self.tray[full] = 'empty'
+        self.set_tray(full, 'empty')
 
         # 4) Out of the TurtleBot's way before releasing it
         dead_bay = self.rack.index('empty')
@@ -79,7 +79,7 @@ class TwoSlotSwap(BatterySwapNode):
 
         # 5) Dead pack into the rack. The TurtleBot is already done, so only log a failure here.
         if self.place(x, y, top, 'dead pack into bay %d' % dead_bay):
-            self.rack[dead_bay] = 'charged'  # dummy packs: back in the rack = ready for the next swap
+            self.set_rack(dead_bay, 'charged')  # dummy packs: back in the rack = ready for the next swap
         else:
             self.get_logger().error('Could not put the dead pack down: check the gripper and rack')
         self.go_tuck()
