@@ -85,9 +85,12 @@ class AmrDriver(Node):
         self.create_subscription(BatteryState, "swap_battery", self.on_battery, 10)
         self.create_subscription(String, "swap_status", self.on_status, 10)
         self.create_timer(0.05, self.step)  # 20 Hz control loop: all decisions happen in step()
+        self.started = self.get_clock().now()  # to log how long the first /odom took (startup delay)
 
     # ---------- inputs: only store what arrived; step() decides what to do ----------
     def on_odom(self, msg):
+        if self.pose is None:
+            self.get_logger().info(f"First /odom {self.seconds_since(self.started):.1f} s after start: driving")
         p = msg.pose.pose
         self.pose = (p.position.x, p.position.y, yaw_from_quaternion(p.orientation))
 

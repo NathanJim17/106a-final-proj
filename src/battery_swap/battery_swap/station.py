@@ -115,8 +115,12 @@ class BatterySwapNode(Node):
         )
         self.gripper_cli = self.create_client(Trigger, '/toggle_gripper')
         self.switch_cli = self.create_client(SwitchController, '/controller_manager/switch_controller')
-        self.ik_planner = IKPlanner()
+        t0 = time.time()
+        self.ik_planner = IKPlanner()  # waits for MoveIt's services
+        t1 = time.time()
         self._switch_to_trajectory_controller()
+        self.get_logger().info(f'Startup: MoveIt services after {t1 - t0:.1f} s, controller switch '
+                               f'{time.time() - t1:.1f} s')
 
     # ------------------------------------------------------------------
     # Callbacks: only store what arrived. run() (its own thread) decides.
@@ -159,9 +163,12 @@ class BatterySwapNode(Node):
     # ------------------------------------------------------------------
     def run(self):
         """Main loop: tuck, then one swap per request, forever."""
+        start = time.time()
         while self.joint_state is None and rclpy.ok():
             time.sleep(0.1)
+        self.get_logger().info(f'Startup: joint states after {time.time() - start:.1f} s')
         self.gripper_cli.wait_for_service()
+        self.get_logger().info(f'Startup: /toggle_gripper after {time.time() - start:.1f} s, tucking')
         self.open_gripper_at_start()
         if not self.go_tuck():
             self.get_logger().warn('Could not reach the tuck pose; continuing anyway')
