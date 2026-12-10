@@ -100,7 +100,10 @@ class MovingSwap(BatterySwapNode):
         # lifting (12/10: the arm sometimes went up before the fingers had closed)
         self.grab_settle = param('grab_settle', 0.75).value
         # Putting the charged pack on the tray: let go this much higher than release_gap (12/10: it hit the tray)
-        self.tray_release_raise = param('tray_release_raise', 0.005).value
+        self.tray_release_raise = param('tray_release_raise', 0.015).value
+        # ...and come down to it slowly: the height to aim for goes down at this speed (m/s), instead of jumping
+        # straight to the release height (12/10: it came down fast and went lower than asked)
+        self.place_descent_speed = param('place_descent_speed', 0.02).value
         # Slot x (base_link) where the arm may follow the tray: before track_x_min it's out of reach (keep
         # waiting), past track_x_max it gives up the pass
         self.track_x_min = param('track_x_min', -0.15).value
@@ -221,6 +224,7 @@ class MovingSwap(BatterySwapNode):
         self.servo_endings = collections.Counter()
         q_start, p_start = self.joint_positions(), None
         phase, lined_up_since, grip_future, grip_started = 'align', None, None, None
+        lower_started = None  # when the lowering began (placing: the release height is approached gradually)
         lost_warned, last_log = False, 0.0
         t_prev = time.time()
         self.say('SWAPPING')
@@ -236,6 +240,8 @@ class MovingSwap(BatterySwapNode):
             low_z = (top + self.release_gap + self.tray_release_raise - self.held_depth + F if kind == 'place'
                      else top - grab_depth + F)
             goal_z = low_z if phase in ('lower', 'grip') else hover_z
+            if kind == 'place' and phase == 'lower':  # slowly: from the hover down at place_descent_speed
+                goal_z = max(low_z, hover_z - self.place_descent_speed * (time.time() - lower_started))
             # Holding on: the gripper is working on a pack, or the dead pack is in it. Then keep going without
             # the tag or past the reach window, rather than let go of the pass.
             committed = phase == 'grip' or (kind == 'grab' and phase == 'raise')
@@ -334,14 +340,14 @@ class MovingSwap(BatterySwapNode):
                     lined_up_since = lined_up_since or time.time()
                     if time.time() - lined_up_since >= self.confirm_time:
                         self.get_logger().info(f'Lined up over slot {slot} ({e_xy * 1000:.0f} mm): lowering')
-                        phase = 'lower'
+                        phase, lower_started = 'lower', time.time()
                 else:
                     lined_up_since = None
             elif phase == 'lower':
                 if e_xy > self.lost_tolerance:
                     self.get_logger().warn(f'{e_xy * 1000:.0f} mm off while lowering: back up to line up again')
                     phase, lined_up_since = 'align', None
-                elif abs(e_z) < 0.003 and e_xy < self.tolerance:
+                elif goal_z == low_z and abs(e_z) < 0.003 and e_xy < self.tolerance:
                     close = kind == 'grab'
                     phase, grip_started, grip_done_at = 'grip', time.time(), None
                     grip_future = None if self.gripper_closed == close else \
