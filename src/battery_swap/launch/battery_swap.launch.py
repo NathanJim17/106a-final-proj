@@ -46,6 +46,15 @@ LAB_TRAY_SLOTS = [0.028, 0.80, 0.02, -0.042, 0.80, 0.02]
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
 LAB_STATION_X = 0.95
 
+# Moving mode (12/9): the TurtleBot doesn't stop and the tag isn't used, so tray_slots are the REAL slots (with
+# the robot at station_x), and the camera (tray_detector) corrects them. station_x is where the tray is halfway
+# through the ~7 s ride-along, which covers about +-18 cm: 0.78 keeps the slots near base_link x 0 there and the
+# robot short of the lane end (1.1). Slots: tag 2 measured at (0.08, 0.707) with the robot at 0.95, plus the
+# stop-mode offsets, moved 17 cm back for 0.78, and y 1.2 cm nearer the arm so the gripper clears the computer
+# box (stop mode reaches the real slots, so they are no farther). Estimates: the camera corrects them every pass.
+MOVING_STATION_X = 0.78
+MOVING_TRAY_SLOTS = [0.045, 0.82, 0.03, -0.035, 0.83, 0.03]
+
 # What the TurtleBot does at the station in each mode
 DRIVER = {
     'two_slot': {'stop_at_station': True},  # stops at the arm
@@ -59,6 +68,8 @@ def nodes(context):
     if mode not in DRIVER:
         raise RuntimeError(f'mode:={mode!r}: use one of {", ".join(DRIVER)}')
     gripper_closed = LaunchConfiguration('gripper_starts_closed').perform(context).lower() == 'true'
+    station_x = MOVING_STATION_X if mode == 'moving' else LAB_STATION_X
+    tray_slots = MOVING_TRAY_SLOTS if mode == 'moving' else LAB_TRAY_SLOTS
     turtlebot = LaunchConfiguration('turtlebot').perform(context).lower() == 'true'
 
     realsense_launch = IncludeLaunchDescription(
@@ -125,7 +136,7 @@ def nodes(context):
 
     if mode == 'moving':
         # The dead pack on the TurtleBot's plate, for the camera correction: block_detector with the plate as
-        # its "table" (pack tops at z 0.0553, so the plate is at about 0.024) and the lane as its search area,
+        # its "table" (lab: pack tops at z 0.03, so the plate is at about -0.002) and the lane as its search area,
         # on /tray_cube_pose. Estimates: check /tray_cube_pose against the real pack in lab.
         actions.append(Node(
             package='perception',
@@ -134,8 +145,8 @@ def nodes(context):
             output='screen',
             parameters=[{
                 'camera_frame': LaunchConfiguration('camera_frame'),
-                'table_z': 0.024,
-                'y_range': [0.50, 0.80],
+                'table_z': -0.002,  # plate top: pack tops (0.03) minus a pack (0.032)
+                'y_range': [0.60, 0.95],  # the packs lie across the robot, about y 0.79 to 0.89
                 'max_height': 0.05,
                 'max_size': 0.12,  # a pack is 101.6 mm long
             }],
@@ -145,7 +156,7 @@ def nodes(context):
     if turtlebot and DRIVER[mode] is not None:
         # The TurtleBot side, run from this computer (it drives the TurtleBot over the network)
         actions.append(Node(package='amr', executable='virtual_battery', output='screen'))
-        actions.append(Node(package='amr', executable='amr_driver', output='screen', parameters=[DRIVER[mode], {'station_x': LAB_STATION_X}]))
+        actions.append(Node(package='amr', executable='amr_driver', output='screen', parameters=[DRIVER[mode], {'station_x': station_x}]))
 
     return actions
 
