@@ -6,6 +6,7 @@ way first, and bring up the TurtleBot).
   ros2 launch battery_swap battery_swap.launch.py gripper_starts_closed:=true
   ros2 launch battery_swap battery_swap.launch.py turtlebot:=false      # arm side only
   ros2 launch battery_swap battery_swap.launch.py mode:=rack_test       # no TurtleBot: pick from the rack, put back
+  ros2 launch battery_swap battery_swap.launch.py log_level:=info       # every node's info logs, not just warnings/errors
 
 Starts the RealSense, the camera TF, MoveIt, the lab obstacles, the ArUco tag finder, the station and
 (turtlebot:=true) the TurtleBot's virtual_battery + amr_driver. Both modes find the TurtleBot's slots from
@@ -80,6 +81,11 @@ def nodes(context):
     station_x = MOVING_STATION_X if mode == 'moving' else LAB_STATION_X
     tray_slots = MOVING_TRAY_SLOTS if mode == 'moving' else LAB_TRAY_SLOTS
     turtlebot = LaunchConfiguration('turtlebot').perform(context).lower() == 'true'
+    # Lab stack (camera, TF, obstacles, ArUco) at log_level; the station and the TurtleBot nodes at swap_log_level
+    log_level = LaunchConfiguration('log_level').perform(context)
+    swap_log_level = LaunchConfiguration('swap_log_level').perform(context)
+    quiet = ['--ros-args', '--log-level', log_level]
+    swap_quiet = ['--ros-args', '--log-level', swap_log_level]
 
     realsense_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -87,12 +93,14 @@ def nodes(context):
         launch_arguments={
             'pointcloud.enable': 'true',
             'rgb_camera.color_profile': '1920x1080x30',
+            'log_level': log_level,
         }.items(),
     )
 
     # Camera TF: wrist_3_link -> camera_link, the root of the RealSense's own frames, so the point cloud
     # (camera_depth_optical_frame) and the ArUco tags (camera_color_optical_frame) both connect to base_link
-    tf_node = Node(package='battery_swap', executable='tf', name='camera_tf', output='screen')
+    tf_node = Node(package='battery_swap', executable='tf', name='camera_tf', output='screen',
+                   arguments=quiet)
 
     moveit_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -109,6 +117,7 @@ def nodes(context):
         executable='planning_scene_obstacles',
         name='planning_scene_obstacles',
         output='screen',
+        arguments=quiet,
         parameters=[{
             'obstacles_config': os.path.join(get_package_share_directory('planning'), 'config', 'obstacles.yaml')
         }],
@@ -122,8 +131,8 @@ def nodes(context):
         parameters=[
             os.path.join(get_package_share_directory('ros2_aruco'), 'config', 'aruco_parameters.yaml'),
             {'marker_size': 0.055},
-        ]
-
+        ],
+        arguments=quiet,  # at info it logs every detection
     )
 
     battery_swap_node = Node(
@@ -131,6 +140,7 @@ def nodes(context):
         executable='main',
         name='battery_swap',
         output='screen',
+        arguments=swap_quiet,
         parameters=[{'swap_mode': mode, 'gripper_starts_closed': gripper_closed, 'rack_bays': LAB_RACK_BAYS,
                      # Over the TurtleBot the wrist is at the default -180 (camera toward the arm): at 0 the
                      # camera mount ran into the computer box and IK failed (12/9)
@@ -146,8 +156,10 @@ def nodes(context):
 
     if turtlebot and DRIVER[mode] is not None:
         # The TurtleBot side, run from this computer (it drives the TurtleBot over the network)
-        actions.append(Node(package='amr', executable='virtual_battery', output='screen'))
-        actions.append(Node(package='amr', executable='amr_driver', output='screen', parameters=[DRIVER[mode], {'station_x': station_x}]))
+        actions.append(Node(package='amr', executable='virtual_battery', output='screen',
+                            arguments=swap_quiet))
+        actions.append(Node(package='amr', executable='amr_driver', output='screen',
+                            arguments=swap_quiet, parameters=[DRIVER[mode], {'station_x': station_x}]))
 
     return actions
 
@@ -173,6 +185,12 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_frame', default_value='',
                               description="moving mode: camera TF frame for block_detector, if it isn't the "
                                           "cloud's frame_id"),
+        DeclareLaunchArgument('log_level', default_value='warn',
+                              description='Log level of the lab stack (camera, TF, obstacles, ArUco): '
+                                          'debug, info, warn, error or fatal. MoveIt keeps its own'),
+        DeclareLaunchArgument('swap_log_level', default_value='info',
+                              description="Log level of the station and the TurtleBot's nodes (their info lines "
+                                          'are the swap progress: READY, SWAPPING, ...)'),
         OpaqueFunction(function=nodes),
 
         # Global handler (keep at end)
