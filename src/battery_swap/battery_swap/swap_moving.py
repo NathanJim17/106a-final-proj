@@ -96,6 +96,11 @@ class MovingSwap(BatterySwapNode):
         # controller (a MoveIt move started while it still moved failed: 'Trajectory execution failed', 12/10)
         self.settle_timeout = param('settle_timeout', 2.0).value
         self.gripper_timeout = param('servo_gripper_timeout', 30.0).value  # s for /toggle_gripper (as set_gripper)
+        # Grabbing the dead pack off the tray: keep following the slot this long after /toggle_gripper answers before
+        # lifting (12/10: the arm sometimes went up before the fingers had closed)
+        self.grab_settle = param('grab_settle', 0.75).value
+        # Putting the charged pack on the tray: let go this much higher than release_gap (12/10: it hit the tray)
+        self.tray_release_raise = param('tray_release_raise', 0.005).value
         # Slot x (base_link) where the arm may follow the tray: before track_x_min it's out of reach (keep
         # waiting), past track_x_max it gives up the pass
         self.track_x_min = param('track_x_min', -0.15).value
@@ -228,7 +233,8 @@ class MovingSwap(BatterySwapNode):
             self.stage = f'visual servoing: {kind} on slot {slot} ({phase})'
             top = self.tray_slots[slot][2]
             hover_z = top + self.track_hover + F
-            low_z = top + self.release_gap - self.held_depth + F if kind == 'place' else top - grab_depth + F
+            low_z = (top + self.release_gap + self.tray_release_raise - self.held_depth + F if kind == 'place'
+                     else top - grab_depth + F)
             goal_z = low_z if phase in ('lower', 'grip') else hover_z
             # Holding on: the gripper is working on a pack, or the dead pack is in it. Then keep going without
             # the tag or past the reach window, rather than let go of the pass.
@@ -337,7 +343,7 @@ class MovingSwap(BatterySwapNode):
                     phase, lined_up_since = 'align', None
                 elif abs(e_z) < 0.003 and e_xy < self.tolerance:
                     close = kind == 'grab'
-                    phase, grip_started = 'grip', time.time()
+                    phase, grip_started, grip_done_at = 'grip', time.time(), None
                     grip_future = None if self.gripper_closed == close else \
                         self.gripper_cli.call_async(Trigger.Request())
                     self.get_logger().info(f'{"Closing on" if close else "Letting go of"} the pack in slot {slot}')
@@ -348,14 +354,17 @@ class MovingSwap(BatterySwapNode):
                         self.stop_arm()
                         self.get_logger().error('/toggle_gripper failed')
                         return 'failed'
+                    if kind == 'grab' and grip_done_at is None:
+                        grip_done_at = time.time()
                     if kind == 'place':
                         self.gripper_closed = False
                         self.tray[slot] = 'full'
-                    else:
+                        phase = 'raise'
+                    elif time.time() - grip_done_at >= self.grab_settle:  # fingers closed: now lift
                         self.gripper_closed = True
                         self.held_depth = grab_depth
                         self.tray[slot] = 'empty'
-                    phase = 'raise'
+                        phase = 'raise'
                 elif time.time() - grip_started > self.gripper_timeout:
                     self.stop_arm()
                     self.get_logger().error(f'/toggle_gripper took over {self.gripper_timeout:.0f} s')
