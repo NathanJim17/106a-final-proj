@@ -74,6 +74,10 @@ class BatterySwapNode(Node):
         self.hover = param('hover', 0.10).value  # approach height above a pack's top
         self.release_gap = param('release_gap', 0.003).value  # let go this far above the seat
         self.velocity_scaling = param('velocity_scaling', 0.3).value  # fraction of max joint speed
+        # Picking a pack up (rack or stopped tray): wait this long after closing (or opening) the gripper before
+        # moving, so it has really closed; then lift at pick_lift_scaling of full speed, slower than other moves
+        self.gripper_settle = param('gripper_settle', 1.0).value  # s
+        self.pick_lift_scaling = param('pick_lift_scaling', 0.1).value
         self.attempts = param('plan_attempts', 3).value  # MoveIt sometimes fails at random: retry
         self.stop_timeout = param('stop_timeout', 120.0).value  # s to wait for STOPPED after READY
         # Gripper turn about vertical, in degrees. 0 = the fingers close along the lane (base_link x),
@@ -233,7 +237,7 @@ class BatterySwapNode(Node):
             ('move above', lambda: self.move_to(x, y, top + H + F, yaw)),
             ('descend', lambda: self.move_line(x, y, top - D + F, yaw)),
             ('close gripper', lambda: self.set_gripper(True)),
-            ('lift', lambda: self.move_line(x, y, top + H + F, yaw)),
+            ('lift', lambda: self.move_line(x, y, top + H + F, yaw, scaling=self.pick_lift_scaling)),
         ])
 
     def place(self, x, y, top, what='pack', yaw=None):
@@ -278,14 +282,15 @@ class BatterySwapNode(Node):
                                 'solution (out of reach / in collision) or no plan, see the errors above')
         return False
 
-    def move_line(self, x, y, z, yaw=None):
-        """Move the flange in a straight line to (x, y, z): for going down to and up from a pack."""
+    def move_line(self, x, y, z, yaw=None, scaling=None):
+        """Move the flange in a straight line to (x, y, z): for going down to and up from a pack. scaling: fraction
+        of full speed (default velocity_scaling)."""
         quat = self.down_quat(self.grip_yaw if yaw is None else yaw)
         traj = self.ik_planner.plan_line(self.joint_state, x, y, z, *quat)
         if traj is None:
             self.get_logger().error(f'No straight line to ({x:.3f}, {y:.3f}, {z:.3f}): blocked or out of reach')
             return False
-        return self.execute(self.slow_down(traj, self.velocity_scaling))
+        return self.execute(self.slow_down(traj, self.velocity_scaling if scaling is None else scaling))
 
     @staticmethod
     def slow_down(traj, scale):
@@ -347,6 +352,7 @@ class BatterySwapNode(Node):
         if res is None or not res.success:
             return False
         self.gripper_closed = closed
+        time.sleep(self.gripper_settle)  # let the fingers finish closing / opening before the arm moves
         return True
 
     def wait_for(self, future, timeout=30.0):
