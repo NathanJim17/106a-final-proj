@@ -240,9 +240,9 @@ def generate_launch_description():
                               description='Wrist camera for the dashboard. Raw shows ~5 fps; '
                                           '/camera/camera/color/image_raw/compressed shows ~30 but needs '
                                           'ros-humble-compressed-image-transport'),
-        DeclareLaunchArgument('gui_tb_topic', default_value='/tb/camera/image_raw/compressed',
-                              description="TurtleBot Pi camera for the dashboard (camera_ros run with "
-                                          "-r __ns:=/tb on the TurtleBot)"),
+        DeclareLaunchArgument('gui_tb_topic', default_value='/apple/image_raw',
+                              description="TurtleBot camera for the dashboard. It runs on the TurtleBot once "
+                                          "it's brought up and publishes under its name, like in the labs"),
         OpaqueFunction(function=nodes),
 
         # Global handler (keep at end)
