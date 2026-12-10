@@ -92,7 +92,6 @@ class BatterySwapNode(Node):
         # ---- State shared with the callbacks ----
         self.joint_state = None
         self.odom_x = None
-        self.odom_history = []  # (time we got it, odom x), newest last: for the moving swap
         # /toggle_gripper only flips the gripper and can't say which way it is, so we have to be told.
         # Set true if it's closed when the node starts: it then opens it before moving.
         self.gripper_closed = param('gripper_starts_closed', False).value
@@ -129,7 +128,6 @@ class BatterySwapNode(Node):
         self.odom_x = msg.pose.pose.position.x
         # Stamped with when it ARRIVED here, not msg.header.stamp: the TurtleBot's clock (its own
         # computer) isn't synced with ours. Network delay is ~10-50 ms = under 3 mm at 5 cm/s.
-        self.odom_history = (self.odom_history + [(self.now(), self.odom_x)])[-20:]
 
     def request_callback(self, msg: String):
         self.inbox.put(msg.data)

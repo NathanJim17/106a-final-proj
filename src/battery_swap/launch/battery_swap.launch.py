@@ -46,20 +46,28 @@ LAB_TRAY_SLOTS = [0.028, 0.80, 0.02, -0.042, 0.80, 0.02]
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
 LAB_STATION_X = 0.95
 
-# Moving mode (12/9): the TurtleBot doesn't stop. tray_slots are the REAL slots with the robot at station_x (odom's
-# guess), and the tag corrects them as it comes. station_x is where the tray is halfway through the ~7 s ride-along,
-# which covers about +-18 cm: 0.85 keeps the slots near base_link x 0 there and the robot short of the lane end
-# (1.1). Slots: tag 2 measured at (0.08, 0.707) with the robot at 0.95, plus tag_to_slots, 10 cm back for 0.85.
+# Moving mode (12/9): the TurtleBot doesn't stop; the arm follows its ArUco tag (visual servoing, with
+# pass_speed as the feedforward). station_x: the driver starts the pass (ARRIVING) on a forward leg at least
+# `approach` (0.5 m) before it. tray_slots: the slots with the robot at station_x, only used for where the arm
+# waits (with tag_to_slots) and for the pack tops (z). Slots: tag 2 measured at (0.08, 0.707) with the robot at
+# 0.95, plus tag_to_slots, 10 cm back for 0.85.
 MOVING_STATION_X = 0.85
 MOVING_TRAY_SLOTS = [0.025, 0.842, 0.02, -0.04, 0.842, 0.02]
-# Waiting for it, like stop mode: wrist at -180 (camera toward the arm), gripper at y 0.80 (camera at 0.67, near the
-# tag's line), 20 cm up the lane from the tag (35 would be out of reach that far out)
-MOVING_WATCH = {'watch_yaw': -180.0, 'watch_y': 0.80, 'look_ahead': 0.20}
+# The TurtleBot's speed through the station: the driver drives it, the arm uses it as the feedforward. 3 cm/s:
+# lining up, lowering, letting go, over, lowering, grabbing and lifting take ~9 s, so the tray moves ~27 cm, inside
+# the arm's reach window (track_x_min..track_x_max, 37 cm)
+MOVING_PASS_SPEED = 0.03
+MOVING_PARAMS = {
+    # Waiting for it, like stop mode: wrist at -180 (camera toward the arm), gripper at y 0.80 (camera at 0.67,
+    # near the tag's line), 20 cm up the lane from the tag (35 would be out of reach that far out)
+    'watch_yaw': -180.0, 'watch_y': 0.80, 'look_ahead': 0.20,
+    'pass_speed': MOVING_PASS_SPEED,
+}
 
 # What the TurtleBot does at the station in each mode
 DRIVER = {
     'two_slot': {'stop_at_station': True},  # stops at the arm
-    'moving': {'pass_speed': 0.05},  # drives through slowly while the arm rides along
+    'moving': {'pass_speed': MOVING_PASS_SPEED},  # drives through slowly while the arm follows the tag
     'rack_test': None,  # no TurtleBot: the arm picks the charged pack from the rack and puts it back
 }
 
@@ -130,7 +138,7 @@ def nodes(context):
                      'station_x': station_x,
                      'tray_slots': tray_slots,
                      'tag_to_slots': [0.045, 0.135, -0.02, 0.135]},
-                    MOVING_WATCH if mode == 'moving' else {}],
+                    MOVING_PARAMS if mode == 'moving' else {}],
     )
 
     actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,

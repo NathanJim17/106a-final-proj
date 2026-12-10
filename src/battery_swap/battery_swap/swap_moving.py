@@ -1,24 +1,41 @@
-"""Moving swap: swap WITHOUT the TurtleBot stopping (amr_driver stop_at_station:=false, slow pass_speed
-like 0.05).
+"""Moving swap: swap WITHOUT the TurtleBot stopping (amr_driver stop_at_station:=false, slow pass_speed).
 
-READY above the station -> ARRIVING -> measure its speed from /odom -> plan one timed trajectory that rides
-along with the tray (charged pack in, dead pack out) -> SWAPPING, play it -> CLEAR, DONE -> dead pack into
-the rack. The UR's speed slider must be at 100%, or the timing slips.
-The camera corrects the plan: the ArUco tag on the TurtleBot (+ tag_to_slots) says where its slots really are
-as it comes up the lane.
+Visual servoing on the TurtleBot's ArUco tag, with the lab 7 workspace controller:
+
+    xi_e   = log(g_d g^-1)^vee                       g = flange pose now, g_d = where it should be
+    V_s    = V_ff + Kp xi_e + Kd (xi_e - xi_e_prev) / dt + Ki xi_int
+    xi_int = alpha xi_int + xi_e dt
+    joint speeds = J_s(theta)^+ V_s                  spatial Jacobian, damped pseudo-inverse
+
+g_d is over a slot of the tray: the tag's position (base_link) + tag_to_slots, moved on by pass_speed for the
+image's age, tool pointing down at tray_grip_yaw. V_ff = (pass_speed, 0, 0, 0, 0, 0): the TurtleBot's known
+speed along the lane. The feedback takes care of the rest (its real speed is a bit off, the tag is noisy).
+
+1) Pick a charged pack, wait at the watch point (READY) for the TurtleBot (ARRIVING), then for its tag.
+2) Once the slot is in reach, follow it: line up over the empty slot; once lined up for confirm_time
+   (confident), lower, let go, rise. The same over the full slot to grab the dead pack, then lift it off.
+3) Dead pack into the rack.
+A pass that doesn't work out (tag lost, tray out of reach, the robot went by unseen) isn't a failure: the arm
+rises, goes back to the watch point and carries on with the next pass from where it left off.
+
+The joint speeds go to the UR's trajectory controller as one short trajectory (servo_horizon long) per cycle:
+if the commands stop, the arm stops.
 """
 import math
+import queue
 import time
 
 import numpy as np
 
 import rclpy
+import rclpy.time
 
 from builtin_interfaces.msg import Duration
 from control_msgs.action import FollowJointTrajectory
+from std_srvs.srv import Trigger
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
-from sensor_msgs.msg import JointState
 
+from battery_swap.servo import UR7E_TWISTS, error_twist, pose_matrix, quat_to_R, spatial_jacobian
 from battery_swap.station import BatterySwapNode, JOINTS
 
 
@@ -26,35 +43,40 @@ class MovingSwap(BatterySwapNode):
     def __init__(self):
         super().__init__()
         param = self.declare_parameter
-        # ---- moving mode: swap while the TurtleBot drives past (amr_driver stop_at_station:=false) ----
-        self.track_dt = param('track_dt', 0.1).value  # s between the trajectory's waypoints
-        self.transit_time = param('transit_time', 2.0).value  # s from the watch point onto the tray (and off)
-        self.vertical_time = param('vertical_time', 1.0).value  # s for each descend and each lift
-        self.shift_time = param('shift_time', 1.0).value  # s from one slot over to the other
-        self.gripper_time = param('gripper_time', 1.2).value  # s held still (on the tray) to open or close
-        self.send_ahead = param('send_ahead', 0.25).value  # s: send the ride-along this early, stamped to start on time
-        self.max_track_error = param('max_track_error', 0.01).value  # m: abort if odom strays from the prediction
-        # The camera corrects odom's guess of the tray: while waiting, it looks look_ahead up the lane (where
-        # the TurtleBot comes from) for the ArUco tag; tag + tag_to_slots = where the slots really are.
-        # Odom alone isn't enough: the robot's heading drifts.
+        # ---- Waiting for the TurtleBot (the watch point) ----
         self.look_ahead = param('look_ahead', 0.35).value  # m up the lane from the tag's spot at the station
         # Gripper turn while watching (deg): at 0 the camera is on the far side of the flange
         self.watch_yaw = math.radians(param('watch_yaw', 0.0).value)
         # Flange y while watching. Unset (nan): the camera right over the tag's line. Set it when that's out of
         # reach (the lab: with the wrist at -180 the camera is 13 cm nearer the arm than the gripper)
         self.watch_y = param('watch_y', float('nan')).value
-        self.measure_timeout = param('measure_timeout', 8.0).value  # s to get a steady look at the tag
-        self.max_reach_x = param('max_reach_x', 0.25).value  # base_link x the arm can still follow the tray to
-        self.tray_offset = (0.0, 0.0, 0.0)  # measured tray minus odom's guess (x, y, top)
 
+        # ---- Visual servoing: the lab 7 workspace controller ----
+        self.pass_speed = param('pass_speed', 0.05).value  # m/s toward base_link +x: amr_driver's pass_speed (V_ff)
+        self.kp = param('servo_kp', 2.0).value  # lab 7's Kp
+        self.ki = param('servo_ki', 1.0).value  # takes out the lag when the real speed isn't pass_speed
+        self.kd = param('servo_kd', 0.0).value  # the tag is noisy: no D to start with
+        self.alpha = param('servo_alpha', 0.95).value  # integral discount per cycle (anti-windup)
+        self.servo_dt = param('servo_dt', 0.05).value  # s per control cycle (20 Hz)
+        self.horizon = param('servo_horizon', 0.2).value  # s each short trajectory reaches ahead
+        self.max_joint_speed = param('servo_max_joint_speed', 1.0).value  # rad/s, like lab 7
+        self.max_speed = param('servo_max_speed', 0.15).value  # m/s of the flange, at most
+        self.damping = param('servo_damping', 0.01).value  # damped pseudo-inverse: tames near-singular poses
+        self.track_hover = param('track_hover', 0.04).value  # m above the pack tops while lining up over the tray
+        self.tolerance = param('servo_tolerance', 0.005).value  # m from the slot = lined up
+        self.confirm_time = param('confirm_time', 0.5).value  # s lined up before going down (= confident)
+        self.lost_tolerance = param('servo_lost_tolerance', 0.015).value  # m off while lowering -> back up, line up again
+        self.tag_timeout = param('tag_timeout', 0.5).value  # s without a tag reading = lost
+        self.gripper_timeout = param('servo_gripper_timeout', 30.0).value  # s for /toggle_gripper (as set_gripper)
+        # Slot x (base_link) where the arm may follow the tray: before track_x_min it's out of reach (keep
+        # waiting), past track_x_max it gives up the pass
+        self.track_x_min = param('track_x_min', -0.15).value
+        self.track_x_max = param('track_x_max', 0.22).value
+
+    # ------------------------------------------------------------------
+    # The swap
+    # ------------------------------------------------------------------
     def swap(self):
-        """Swap while the TurtleBot drives past at pass_speed (amr_driver stop_at_station:=false).
-
-        The arm doesn't chase the tray live. Once the TurtleBot is coming at a steady speed, it predicts
-        from /odom where the tray will be, and plans ONE timed trajectory that rides along with it:
-        onto the empty slot, down, let go, up, over to the full slot, down, grab, up and off. The
-        controller plays it on the clock and the gripper is worked at the planned moments.
-        """
         ready = [b for b, state in enumerate(self.rack) if state == 'charged']
         if not ready or 'empty' not in self.rack or self.tray.count('empty') != 1:
             self.get_logger().error(
@@ -62,7 +84,7 @@ class MovingSwap(BatterySwapNode):
                 'and restart (or set rack_state / tray_state)')
             return False
 
-        # 1) A charged pack in hand, waiting above the station
+        # 1) A charged pack in hand, waiting above the lane
         bay = ready[0]
         if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
             return False
@@ -71,56 +93,24 @@ class MovingSwap(BatterySwapNode):
         self.stage = 'moving to the watch point with the charged pack'
         if not self.move_to(*watch, yaw=self.watch_yaw):
             return self.put_back(bay)
-        self.say('READY')
 
-        # 2) The TurtleBot is on its way: measure how fast it's coming, then where the dead pack really is
-        self.stage = 'waiting for the TurtleBot to come (ARRIVING)'
-        if not self.wait_for_message('ARRIVING'):
-            return False  # only when shutting down
-        self.stage = 'measuring the TurtleBot\'s speed from /odom'
-        motion = self.steady_motion()
-        if motion is None:
-            self.get_logger().error('The TurtleBot never settled at a steady speed toward the station')
-            return self.put_back(bay)
-        self.get_logger().info(f'TurtleBot at odom x {motion[1]:.3f}, coming at {motion[2] * 100:.1f} cm/s')
-
+        # 2) Charged pack onto the empty slot, dead pack off the full one: as many passes as it takes
         empty = self.tray.index('empty')
-        full = 1 - empty
-        self.stage = f'looking at the TurtleBot\'s ArUco tag {self.tag_id} with the camera'
-        if not self.measure_tray(motion):
-            return self.put_back(bay)
-
-        # 3) Plan the whole ride-along, then check the prediction still holds just before starting
-        self.stage = 'planning the ride-along'
-        plan = self.moving_plan(motion, watch, empty, full)
-        traj = None if plan is None else self.timed_trajectory(plan[1], plan[0])
-        if traj is None:
-            return self.put_back(bay)
-        t_start, _, gripper_events = plan
-        if t_start < self.now() + 0.3 + self.send_ahead:
-            self.get_logger().error(f'Planning ran late: the ride-along should have started '
-                                    f'{self.now() - t_start + 0.3 + self.send_ahead:.1f} s ago')
-            return self.put_back(bay)
-        while self.now() < t_start - 0.3 - self.send_ahead:
-            time.sleep(0.01)
-        latest = self.tray_motion()
-        error = 1.0 if latest is None else latest[1] - (motion[1] + motion[2] * (latest[0] - motion[0]))
-        self.get_logger().info(f'Prediction check: the TurtleBot is {error * 1000:+.0f} mm from where we expected')
-        if abs(error) > self.max_track_error:
-            self.get_logger().error('The TurtleBot changed speed: not swapping this pass')
-            return self.put_back(bay)
-
-        # 4) Charged pack in, dead pack out, all while it drives
-        self.say('SWAPPING')
-        self.stage = 'riding along: charged pack in, dead pack out'
-        if not self.run_timed(traj, t_start, gripper_events):
-            return False
-        self.tray[empty] = 'full'
-        self.tray[full] = 'empty'
+        todo = [('place', empty), ('grab', 1 - empty)]
+        while todo:
+            self.say('READY')
+            outcome = self.one_pass(todo)
+            if outcome in ('failed', 'shutdown'):
+                return False
+            if todo:
+                self.get_logger().warn(f'Not done this pass ({todo[0][0]} slot {todo[0][1]} next): '
+                                       'back to the watch point for the next pass')
+                if outcome == 'moved' and not self.back_to_watch(watch):
+                    return False
         self.say('CLEAR')
         self.say('DONE')
 
-        # 5) Dead pack into the rack. The TurtleBot is already done, so only log a failure here.
+        # 3) Dead pack into the rack. The TurtleBot is already done, so only log a failure here.
         dead_bay = self.rack.index('empty')
         if self.place(*self.rack_bays[dead_bay], 'dead pack into bay %d' % dead_bay):
             self.rack[dead_bay] = 'charged'  # dummy packs: back in the rack = ready for the next swap
@@ -130,38 +120,177 @@ class MovingSwap(BatterySwapNode):
         self.get_logger().info(f'Swap complete. Rack {self.rack}, tray {self.tray}')
         return True
 
-    def tray_motion(self, window=0.5):
-        """(time, x, speed) of the TurtleBot along the lane: a line fit to the last `window` s of /odom.
-        None if there isn't enough recent odom."""
-        if not self.odom_history:
-            return None
-        newest = self.odom_history[-1][0]
-        recent = [(t, x) for t, x in self.odom_history if t >= newest - window]
-        if len(recent) < 3:
-            return None
-        ts, xs = np.array(recent).T
-        speed, x_now = np.polyfit(ts - newest, xs, 1)  # slope = m/s, value at the newest time = x now
-        return newest, float(x_now), float(speed)
+    def one_pass(self, todo):
+        """Wait for the TurtleBot's pass and its tag, then servo through todo (removing what's done).
+        'done', 'moved' (the pass ended first, the arm left the watch point), 'unmoved' (it didn't),
+        'failed' or 'shutdown'."""
+        self.stage = 'waiting for the TurtleBot to come (ARRIVING)'
+        while not self.wait_for_message('ARRIVING', timeout=10.0):
+            if not rclpy.ok():
+                return 'shutdown'
+            self.get_logger().info(f'At the watch point ({self.holding()}), waiting for the TurtleBot (ARRIVING)')
 
-    def steady_motion(self, timeout=6.0):
-        """tray_motion() once the speed has settled (it may still be speeding up after turning
-        around): two readings 0.25 s apart within 2 mm/s of each other. None if it never settles."""
-        deadline = time.time() + timeout
-        last = None
-        while time.time() < deadline and rclpy.ok():
-            time.sleep(0.25)
-            motion = self.tray_motion()
-            if (motion is not None and last is not None and motion[2] > 0.01
-                    and abs(motion[2] - last[2]) < 0.002):
-                return motion
-            last = motion
-        return None
+        slot = todo[0][1]
+        self.stage = f'waiting for ArUco tag {self.tag_id} with the tray in reach'
+        last_log = time.time()
+        while True:
+            if not rclpy.ok():
+                return 'shutdown'
+            if self.robot_asked_again():
+                # It went past without us seeing it in reach: it asks again after each pass
+                self.get_logger().warn('The TurtleBot finished its pass without the tag in reach')
+                return 'unmoved'
+            target = self.slot_target(slot)
+            if target is not None and target[2] < self.tag_timeout:
+                if self.track_x_min <= target[0] <= self.track_x_max:
+                    break
+            if time.time() - last_log > 5.0:
+                last_log = time.time()
+                if target is None or target[2] >= self.tag_timeout:
+                    self.get_logger().info(f'Waiting for ArUco tag {self.tag_id} ({self.holding()})')
+                else:
+                    self.get_logger().info(f'Tag {self.tag_id} seen: slot {slot} at x {target[0]:.3f}, following it '
+                                           f'between x {self.track_x_min:.2f} and {self.track_x_max:.2f}')
+            time.sleep(0.05)
+        return self.servo(todo)
+
+    def servo(self, todo):
+        """Follow the tray with the workspace controller and work through todo. 'done', 'moved', 'failed' or
+        'shutdown'."""
+        F = self.fingertip_length
+        R_d = quat_to_R(*self.down_quat(self.tray_grip_yaw))
+        grab_depth = self.grab_depth(self.pack_height)
+        if grab_depth is None:
+            return 'failed'
+        integral, xi_prev = np.zeros(6), None
+        phase, lined_up_since, grip_future, grip_started = 'align', None, None, None
+        lost_warned, last_log = False, 0.0
+        t_prev = time.time()
+        self.say('SWAPPING')
+        self.get_logger().info(f'Tracking: {todo[0][0]} on slot {todo[0][1]}')
+        while rclpy.ok():
+            t_cycle = time.time()
+            dt = max(t_cycle - t_prev, 1e-3)
+            t_prev = t_cycle
+            kind, slot = todo[0]
+            self.stage = f'visual servoing: {kind} on slot {slot} ({phase})'
+            top = self.tray_slots[slot][2]
+            hover_z = top + self.track_hover + F
+            low_z = top + self.release_gap - self.held_depth + F if kind == 'place' else top - grab_depth + F
+            goal_z = low_z if phase in ('lower', 'grip') else hover_z
+            # Holding on: the gripper is working on a pack, or the dead pack is in it. Then keep going without
+            # the tag or past the reach window, rather than let go of the pass.
+            committed = phase == 'grip' or (kind == 'grab' and phase == 'raise')
+
+            target = self.slot_target(slot)
+            if target is None or target[2] >= self.tag_timeout:
+                if not committed or target is None:
+                    self.stop_arm()
+                    self.get_logger().warn(f'Lost ArUco tag {self.tag_id} ({phase}): giving up this pass')
+                    return 'moved'
+                if not lost_warned:
+                    lost_warned = True
+                    self.get_logger().warn(f'Lost ArUco tag {self.tag_id} during the {phase}: '
+                                           'following pass_speed alone until the pack is off the tray')
+            x_d, y_d = target[0], target[1]
+            if x_d > self.track_x_max and not committed:
+                self.stop_arm()
+                self.get_logger().warn(f'The tray went past x {self.track_x_max:.2f} before the {kind}: '
+                                       'giving up this pass')
+                return 'moved'
+
+            q, g = self.joint_positions(), self.flange_pose()
+            if q is None or g is None:
+                self.stop_arm()
+                self.get_logger().error('No joint states / flange TF: cannot servo')
+                return 'failed'
+            p = g[:3, 3]
+
+            # The lab 7 workspace controller
+            xi = error_twist(pose_matrix((x_d, y_d, goal_z), R_d), g)
+            if xi_prev is None:
+                xi_prev = xi  # no derivative kick on the first cycle
+            v_ff = np.array([self.pass_speed, 0.0, 0.0, 0.0, 0.0, 0.0])
+            V = v_ff + self.kp * xi + self.kd * (xi - xi_prev) / dt + self.ki * integral
+            integral = self.alpha * integral + xi * dt
+            xi_prev = xi
+            flange_speed = np.linalg.norm(V[:3] + np.cross(V[3:], p))  # spatial twist -> the flange's speed
+            if flange_speed > self.max_speed:
+                V *= self.max_speed / flange_speed
+            J = spatial_jacobian(UR7E_TWISTS, q)
+            qd = J.T @ np.linalg.solve(J @ J.T + self.damping ** 2 * np.eye(6), V)
+            if np.abs(qd).max() > self.max_joint_speed:
+                qd *= self.max_joint_speed / np.abs(qd).max()
+            self.send_joint_speeds(q, qd)
+
+            # What to do next
+            e_xy = math.hypot(x_d - p[0], y_d - p[1])
+            e_z = goal_z - p[2]
+            if time.time() - last_log > 1.0:
+                last_log = time.time()
+                self.get_logger().info(f'{kind} slot {slot} ({phase}): {e_xy * 1000:.0f} mm off, '
+                                       f'{e_z * 1000:+.0f} mm to go down/up, tray at x {x_d:.3f}')
+            if phase == 'align':
+                if e_xy < self.tolerance and abs(e_z) < 0.005:
+                    lined_up_since = lined_up_since or time.time()
+                    if time.time() - lined_up_since >= self.confirm_time:
+                        self.get_logger().info(f'Lined up over slot {slot} ({e_xy * 1000:.0f} mm): lowering')
+                        phase = 'lower'
+                else:
+                    lined_up_since = None
+            elif phase == 'lower':
+                if e_xy > self.lost_tolerance:
+                    self.get_logger().warn(f'{e_xy * 1000:.0f} mm off while lowering: back up to line up again')
+                    phase, lined_up_since = 'align', None
+                elif abs(e_z) < 0.003 and e_xy < self.tolerance:
+                    close = kind == 'grab'
+                    phase, grip_started = 'grip', time.time()
+                    grip_future = None if self.gripper_closed == close else \
+                        self.gripper_cli.call_async(Trigger.Request())
+                    self.get_logger().info(f'{"Closing on" if close else "Letting go of"} the pack in slot {slot}')
+            elif phase == 'grip':
+                if grip_future is None or grip_future.done():
+                    res = None if grip_future is None else grip_future.result()
+                    if grip_future is not None and (res is None or not res.success):
+                        self.stop_arm()
+                        self.get_logger().error('/toggle_gripper failed')
+                        return 'failed'
+                    if kind == 'place':
+                        self.gripper_closed = False
+                        self.tray[slot] = 'full'
+                    else:
+                        self.gripper_closed = True
+                        self.held_depth = grab_depth
+                        self.tray[slot] = 'empty'
+                    phase = 'raise'
+                elif time.time() - grip_started > self.gripper_timeout:
+                    self.stop_arm()
+                    self.get_logger().error(f'/toggle_gripper took over {self.gripper_timeout:.0f} s')
+                    return 'failed'
+            elif phase == 'raise' and abs(e_z) < 0.01:
+                todo.pop(0)
+                if not todo:
+                    self.stop_arm()
+                    self.get_logger().info('Dead pack off the TurtleBot')
+                    # Straight up out of the way before heading for the rack (the tray is still going by)
+                    self.move_line(p[0], p[1], self.moving_watch_point()[2], self.tray_grip_yaw)
+                    return 'done'
+                self.get_logger().info(f'Charged pack in slot {slot}: over to the dead pack in slot {todo[0][1]}')
+                phase, lined_up_since, integral = 'align', None, np.zeros(6)
+            time.sleep(max(0.0, self.servo_dt - (time.time() - t_cycle)))
+        self.stop_arm()
+        return 'shutdown'
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+    def holding(self):
+        return 'holding a pack' if self.gripper_closed else 'gripper empty'
 
     def moving_watch_point(self):
-        """Flange spot to wait at in moving mode, holding the charged pack: high over the lane, with the
-        camera look_ahead up the lane from where the tag is at the station, so it sees the tag coming. y: watch_y,
-        or the camera over the tag's line. Turned to watch_yaw; the ride-along turns the wrist to tray_grip_yaw
-        on its way onto the tray."""
+        """Flange spot to wait at, holding the charged pack: high over the lane, with the camera look_ahead up
+        the lane from where the tag is at the station, so it sees the tag coming. y: watch_y, or the camera over
+        the tag's line. Turned to watch_yaw."""
         tops = [top for _, _, top in self.tray_slots]
         # Where the tag is when the TurtleBot is at station_x: each slot minus its tag_to_slots offset
         tags = [(x - dx, y - dy) for (dx, dy), (x, y, _) in zip(self.tag_to_slots, self.tray_slots)]
@@ -171,175 +300,71 @@ class MovingSwap(BatterySwapNode):
         y = tag_y - cy if math.isnan(self.watch_y) else self.watch_y
         return (tag_x - self.look_ahead - cx, y, max(tops) + 2 * self.hover + self.fingertip_length)
 
-    def measure_tray(self, motion):
-        """Correct odom's guess of the tray with the ArUco tag. Each new tag reading + tag_to_slots says where
-        the slots were when the camera took that image; compared with where odom says they were then. 5 readings
-        in a row that agree within 5 mm set self.tray_offset (x, y: the pack tops stay tray_slots z). False if
-        that doesn't happen in time."""
-        self.tray_offset = (0.0, 0.0, 0.0)
-        offsets = []
-        newest = self.now()  # only images from now on (TF keeps the last reading when the tag is out of view)
-        deadline = time.time() + self.measure_timeout
-        while time.time() < deadline and rclpy.ok():
-            tag = self.tag_transform(self.tag_id)
-            # Stamped with the image's time (the camera is on this computer, so its clock matches ours)
-            t = None if tag is None else rclpy.time.Time.from_msg(tag.header.stamp).nanoseconds * 1e-9
-            if t is not None and t > newest:
-                newest = t
-                tx, ty = tag.transform.translation.x, tag.transform.translation.y
-                guess = self.slots_at(t, motion)
-                offsets.append(np.mean([(tx + dx - gx, ty + dy - gy)
-                                        for (dx, dy), (gx, gy, _) in zip(self.tag_to_slots, guess)], axis=0))
-                last = np.array(offsets[-5:])
-                if len(last) == 5 and np.ptp(last, axis=0).max() < 0.005:
-                    dx, dy = (float(v) for v in last.mean(axis=0))
-                    self.get_logger().info(f'Camera: the tray is {dx * 1000:+.0f} mm along the lane, '
-                                           f'{dy * 1000:+.0f} mm across from odom\'s guess (tag {self.tag_id})')
-                    self.tray_offset = (dx, dy, 0.0)
-                    return True
-            time.sleep(0.02)
-        self.get_logger().error(f'No steady look at ArUco tag {self.tag_id} within {self.measure_timeout:.0f} s: '
-                                'is it in view from the watch point (look_ahead, watch_y)?')
-        return False
-
-    def slots_at(self, t, motion):
-        """Tray slot pack tops (base_link) at time t, if the TurtleBot keeps going at the same speed,
-        corrected by what the camera measured (tray_offset)."""
-        t0, x0, v = motion
-        shift = x0 + v * (t - t0) - self.station_x  # it drives toward base_link +x
-        dx, dy, dz = self.tray_offset
-        return [(x + shift + dx, y + dy, top + dz) for x, y, top in self.tray_slots]
-
-    def moving_plan(self, motion, start, empty, full):
-        """The ride-along as flange waypoints: (start time, [(t, (x, y, z, yaw)), ...], [(t, close?), ...]).
-
-        Timed so the TurtleBot passes station_x halfway through the work on the tray, which keeps the
-        arm's reach centered on the station.
-        """
-        F, H = self.fingertip_length, self.hover
-        pick_depth = self.grab_depth(self.pack_height)
-        if pick_depth is None:
-            return None
-        place_low = self.release_gap - self.held_depth  # fingertips vs pack top when letting go
-        pick_low = -pick_depth  # ... and when grabbing
-
-        def over(slot, height):
-            """Flange `height` above a slot's pack top, riding along with the tray, turned to tray_grip_yaw."""
-            def at(t):
-                x, y, top = self.slots_at(t, motion)[slot]
-                return np.array([x, y, top + height + F, self.tray_grip_yaw])
-            return at
-
-        def still(point):
-            return lambda t: np.array(point, dtype=float)
-
-        V, S, G = self.vertical_time, self.shift_time, self.gripper_time
-        # (seconds, from, to, gripper): each move blends from one (moving) (x, y, z, yaw) to another.
-        # gripper = None, or False/True to open/close at the move's start (it holds still on the tray).
-        on_tray = [
-            (V, over(empty, H), over(empty, place_low), None),          # charged pack down
-            (G, over(empty, place_low), over(empty, place_low), False),  # let go
-            (V, over(empty, place_low), over(empty, H), None),          # up
-            (S, over(empty, H), over(full, H), None),                   # over to the dead pack
-            (V, over(full, H), over(full, pick_low), None),             # down
-            (G, over(full, pick_low), over(full, pick_low), True),       # grab
-            (V, over(full, pick_low), over(full, H), None),             # up with it
-        ]
-        busy = sum(seconds for seconds, *_ in on_tray)
-        t0, x0, v = motion
-        t_on = t0 + (self.station_x - x0) / v - busy / 2  # onto the tray, half the work before the station
-        earliest = self.now() + 0.8 + self.transit_time  # leave time to solve the IK and start
-        if t_on < earliest:
-            self.get_logger().warn(f'Starting {earliest - t_on:.1f} s later than planned (the measurement ran late)')
-            t_on = earliest
-        t_start = t_on - self.transit_time
-        t_off = t_on + busy
-        last_x = max(s[0] for s in self.slots_at(t_off, motion))
-        if last_x > self.max_reach_x:
-            self.get_logger().error(f'The tray would be at x {last_x:.3f} by the end, past max_reach_x '
-                                    f'{self.max_reach_x:.2f}: too late to swap this pass')
-            return None
-        # Off the tray: stop riding along and rise to a fixed point above where the slot was
-        leave = still(over(full, 2 * H)(t_off))
-        # Onto the tray, turning the wrist from watch_yaw to tray_grip_yaw on the way
-        segments = ([(self.transit_time, still((*start, self.watch_yaw)), over(empty, H), None)] + on_tray +
-                    [(self.transit_time, over(full, H), leave, None)])
-
-        waypoints, gripper_events = [], []
-        t = t_start
-        for seconds, a, b, grip in segments:
-            if grip is not None:
-                gripper_events.append((t, grip))
-            n = max(1, round(seconds / self.track_dt))
-            for k in range(1, n + 1):
-                u = k / n
-                s = u * u * (3 - 2 * u)  # smoothstep: starts and ends each move gently
-                tk = t + u * seconds
-                waypoints.append((tk, (1 - s) * a(tk) + s * b(tk)))
-            t += seconds
-        xs = [self.slots_at(tt, motion)[0][0] for tt in (t_on, t_off)]
-        self.get_logger().info(f'Ride-along: starts in {t_start - self.now():.1f} s, {t - t_start:.1f} s long, '
-                               f'tray from x {xs[0]:.3f} to {xs[1]:.3f}, {len(waypoints)} waypoints')
-        return t_start, waypoints, gripper_events
-
-    def timed_trajectory(self, waypoints, t_start):
-        """IK for every waypoint, each seeded with the one before so the joints move smoothly.
-        A JointTrajectory timed from t_start, or None."""
-        seed = self.joint_state
-        last = [seed.position[seed.name.index(j)] for j in JOINTS]
-        times, path = [], []
-        for t, p in waypoints:
-            sol = self.ik_planner.compute_ik(seed, *(float(c) for c in p[:3]), *self.down_quat(float(p[3])))
-            if sol is None:
-                self.get_logger().error(f'No IK at ({p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}): out of reach?')
-                return None
-            q = [sol.position[sol.name.index(j)] for j in JOINTS]
-            if max(abs(a - b) for a, b in zip(q, last)) > 0.3:
-                self.get_logger().error(f'IK jumped at ({p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f}): the arm would flip')
-                return None
-            times.append(t - t_start)
-            path.append(q)
-            last = q
-            seed = JointState(name=JOINTS, position=q)
-        times, path = np.array(times), np.array(path)
-        speeds = np.gradient(path, times, axis=0)  # joint velocities, so the controller moves smoothly
-        speeds[-1] = 0.0
-        traj = JointTrajectory(joint_names=JOINTS)
-        for t, q, qd in zip(times, path, speeds):
-            traj.points.append(JointTrajectoryPoint(
-                positions=q.tolist(), velocities=qd.tolist(),
-                time_from_start=Duration(sec=int(t), nanosec=int((t % 1.0) * 1e9))))
-        return traj
-
-    def run_timed(self, traj, t_start, gripper_events):
-        """Start traj at t_start and work the gripper at the planned times. True if all went to plan."""
-        if not self.exec_ac.wait_for_server(timeout_sec=1.0):
-            self.get_logger().error('Controller action server not available')
+    def back_to_watch(self, watch):
+        """Straight up from wherever the pass ended, then back to the watch point."""
+        self.stage = 'back to the watch point'
+        g = self.flange_pose()
+        if g is not None and not self.move_line(g[0, 3], g[1, 3], watch[2], self.tray_grip_yaw):
             return False
-        # Send it early, stamped with t_start: the controller waits and starts on time. Sending it at
-        # t_start would start it late by however long the goal takes to arrive (0.1 s+ = 5 mm+ at 5 cm/s).
-        while self.now() < t_start - self.send_ahead:
-            time.sleep(0.001)
+        return self.move_to(*watch, yaw=self.watch_yaw)
+
+    def robot_asked_again(self):
+        """True if the TurtleBot sent REQUEST since the last look (it does after a pass without a result)."""
+        asked = False
+        while True:
+            try:
+                asked = self.inbox.get_nowait() == 'REQUEST' or asked
+            except queue.Empty:
+                return asked
+
+    def tag_reading(self):
+        """(image time, x, y) of the TurtleBot's tag in base_link, the newest; None if never seen."""
+        try:
+            tf = self.tf_buffer.lookup_transform('base_link', f'ar_marker_{self.tag_id}', rclpy.time.Time())
+        except Exception:
+            return None
+        t = rclpy.time.Time.from_msg(tf.header.stamp).nanoseconds * 1e-9
+        return t, tf.transform.translation.x, tf.transform.translation.y
+
+    def slot_target(self, slot):
+        """(x, y, age): where the slot is now from the newest tag reading (moved on by pass_speed for the
+        reading's age), or None."""
+        reading = self.tag_reading()
+        if reading is None:
+            return None
+        t, tx, ty = reading
+        age = self.now() - t
+        dx, dy = self.tag_to_slots[slot]
+        return tx + dx + self.pass_speed * age, ty + dy, age
+
+    def flange_pose(self):
+        """4x4 pose of wrist_3_link (the flange) in base_link, or None."""
+        try:
+            tf = self.tf_buffer.lookup_transform('base_link', 'wrist_3_link', rclpy.time.Time())
+        except Exception:
+            return None
+        r, t = tf.transform.rotation, tf.transform.translation
+        return pose_matrix((t.x, t.y, t.z), quat_to_R(r.x, r.y, r.z, r.w))
+
+    def joint_positions(self):
+        js = self.joint_state
+        if js is None:
+            return None
+        return np.array([js.position[js.name.index(j)] for j in JOINTS])
+
+    def send_joint_speeds(self, q, qd):
+        """Run the joints at qd for the next servo_horizon s (the next cycle replaces it)."""
         goal = FollowJointTrajectory.Goal()
-        goal.trajectory = traj
-        goal.trajectory.header.stamp = rclpy.time.Time(nanoseconds=int(t_start * 1e9)).to_msg()
-        handle = self.wait_for(self.exec_ac.send_goal_async(goal), timeout=2.0)
-        if handle is None or not handle.accepted:
-            self.get_logger().error('Ride-along trajectory rejected')
+        T = self.horizon
+        goal.trajectory = JointTrajectory(joint_names=JOINTS, points=[JointTrajectoryPoint(
+            positions=(q + qd * T).tolist(), velocities=qd.tolist(),
+            time_from_start=Duration(sec=int(T), nanosec=int((T % 1.0) * 1e9)))])
+        self.exec_ac.send_goal_async(goal)
+
+    def stop_arm(self):
+        """Hold the arm where it is (ends the servoing)."""
+        q = self.joint_positions()
+        if q is None:
             return False
-        result_future = handle.get_result_async()
-        for t_event, closed in gripper_events:
-            while self.now() < t_event:
-                time.sleep(0.001)
-            late = self.now() - t_event
-            if not self.set_gripper(closed):
-                self.get_logger().error('Gripper did not respond: stopping the arm')
-                handle.cancel_goal_async()
-                return False
-            self.get_logger().info(f'Gripper {"closed" if closed else "opened"} '
-                                   f'({late * 1000:.0f} ms late to start)')
-        result = self.wait_for(result_future, timeout=60.0)
-        if result is None or result.result.error_code != FollowJointTrajectory.Result.SUCCESSFUL:
-            self.get_logger().error('Ride-along trajectory failed')
-            return False
-        return True
+        return self.execute(JointTrajectory(joint_names=JOINTS, points=[JointTrajectoryPoint(
+            positions=q.tolist(), velocities=[0.0] * 6, time_from_start=Duration(sec=0, nanosec=300_000_000))]))

@@ -276,7 +276,9 @@ class MujocoBridge(Node):
         return GoalResponse.ACCEPT
 
     def execute_trajectory(self, goal_handle):
-        """Play the trajectory into the motors in real time."""
+        """Play the trajectory into the motors in real time. A newer goal replaces this one (like the real
+        controller): the moving swap sends a short one every cycle."""
+        self.active_goal = goal_handle
         traj = goal_handle.request.trajectory
         # The goal may list joints in a different order so we reorder to match JOINTS
         order = [traj.joint_names.index(joint) for joint in JOINTS] # Map each joint in JOINTS to its index in the trajectory
@@ -308,6 +310,9 @@ class MujocoBridge(Node):
         wait = stamp - self.get_clock().now().nanoseconds * 1e-9 if stamp > 0 else 0.0
         start = self.sim_time() + max(0.0, wait)
         while (t := max(0.0, self.sim_time() - start)) < times[-1]:
+            if self.active_goal is not goal_handle:
+                goal_handle.abort()  # replaced by a newer trajectory, which takes over the motors
+                return result
             # Stop the trajectory if the goal has been canceled
             if goal_handle.is_cancel_requested:
                 with self.lock:
