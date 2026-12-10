@@ -63,7 +63,8 @@ MOVING_TRAY_SLOTS = [0.025, 0.842, 0.02, -0.04, 0.842, 0.02]
 MOVING_PASS_SPEED = 0.045
 # Where the arm starts following a slot (base_link x); below it the slot is out of reach
 MOVING_TRACK_X_MIN = -0.20
-# 12/10: the TurtleBot keeps its cruise speed through the run-up and slows to pass_speed 2 cm before the first
+# 12/10: the TurtleBot keeps its cruise speed through the run-up and slows to pass_speed once the arm sees the tag
+# (SWAPPING), or at the latest 2 cm before the first
 # slot gets to track_x_min. A slot is at (its tray_slots x) + (odom x - station_x), so that's at odom x 0.605
 MOVING_SLOW_DOWN_X = MOVING_STATION_X + MOVING_TRACK_X_MIN - max(MOVING_TRAY_SLOTS[0::3]) - 0.02
 MOVING_PARAMS = {

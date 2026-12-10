@@ -199,6 +199,8 @@ class MovingSwap(BatterySwapNode):
             target = self.slot_target(slot)
             if target is not None and target[2] < self.tag_timeout:
                 if (self.preposition or self.track_x_min <= target[0]) and target[0] <= self.track_x_max:
+                    # Right away, before the controller switch: the TurtleBot slows to pass_speed on this (12/10)
+                    self.say('SWAPPING')
                     break
             if time.time() - last_log > 5.0:
                 last_log = time.time()
@@ -237,7 +239,6 @@ class MovingSwap(BatterySwapNode):
         lower_started = None  # when the lowering began (placing: the release height is approached gradually)
         lost_warned, last_log = False, 0.0
         t_prev = time.time()
-        self.say('SWAPPING')
         self.get_logger().info(f'Tracking: {todo[0][0]} on slot {todo[0][1]}')
         while rclpy.ok():
             t_cycle = time.time()
