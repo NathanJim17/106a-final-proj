@@ -165,9 +165,13 @@ class BatterySwapNode(Node):
         """Main loop: tuck, then one swap per request, forever."""
         start = time.time()
         while self.joint_state is None and rclpy.ok():
+            if time.time() - start > 3.0:
+                self.get_logger().warn('Startup: still no arm /joint_states (is the UR driver running, with the '
+                                       'External Control program playing on the pendant?)', throttle_duration_sec=5.0)
             time.sleep(0.1)
         self.get_logger().info(f'Startup: joint states after {time.time() - start:.1f} s')
-        self.gripper_cli.wait_for_service()
+        while not self.gripper_cli.wait_for_service(timeout_sec=5.0) and rclpy.ok():
+            self.get_logger().warn('Startup: still no /toggle_gripper service (is the gripper node running?)')
         self.get_logger().info(f'Startup: /toggle_gripper after {time.time() - start:.1f} s, tucking')
         self.open_gripper_at_start()
         if not self.go_tuck():
