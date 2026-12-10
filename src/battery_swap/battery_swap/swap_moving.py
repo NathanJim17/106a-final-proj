@@ -81,9 +81,13 @@ class MovingSwap(BatterySwapNode):
         self.max_speed = param('servo_max_speed', 0.15).value  # m/s of the flange, at most
         self.damping = param('servo_damping', 0.01).value  # damped pseudo-inverse: tames near-singular poses
         self.track_hover = param('track_hover', 0.04).value  # m above the pack tops while lining up over the tray
-        self.tolerance = param('servo_tolerance', 0.005).value  # m from the slot = lined up
-        self.confirm_time = param('confirm_time', 0.5).value  # s lined up before going down (= confident)
-        self.lost_tolerance = param('servo_lost_tolerance', 0.015).value  # m off while lowering -> back up, line up again
+        # When to put the pack down: within servo_tolerance of the slot (x, y) and servo_z_tolerance of the hover,
+        # on a fresh tag reading, for confirm_time without a break. 12/10: 5 mm / 5 mm / 0.5 s never happened on
+        # the real arm with a moving tray and a noisy tag
+        self.tolerance = param('servo_tolerance', 0.01).value  # m from the slot = lined up
+        self.z_tolerance = param('servo_z_tolerance', 0.01).value  # m from the hover height = lined up
+        self.confirm_time = param('confirm_time', 0.25).value  # s lined up before going down (= confident)
+        self.lost_tolerance = param('servo_lost_tolerance', 0.02).value  # m off while lowering -> back up, line up again
         self.tag_timeout = param('tag_timeout', 0.5).value  # s without a tag reading = lost
         # ...but keep following the slot from the last reading (moved on at pass_speed) for this long before giving up
         # the pass: the lab camera lost the tag right as the gripper got over the slot, and while the arm moved fast
@@ -97,15 +101,13 @@ class MovingSwap(BatterySwapNode):
         self.track_x_min = param('track_x_min', -0.15).value
         self.track_x_max = param('track_x_max', 0.22).value
         # Start servoing as soon as the tag is seen, even with the slot before track_x_min (12/10: it saw the tag
-        # ~8 s before the slot came in reach): the arm comes down to the hover over x track_x_min and waits there
+        # ~8 s before the slot came in reach): the arm goes over x track_x_min and waits there
         # (lined up in y), then follows the slot once it gets there. false: wait at the watch point until then.
         self.preposition = param('preposition', True).value
         # Aim this many seconds of pass_speed ahead of the slot: the control loop always runs a little behind
         self.servo_lead = param('servo_lead', 0.1).value
-        # Holding the charged pack, stay at the height the servoing started at (the watch point's) until the slot is
-        # in reach and the gripper is within this of it, so the pack can't hit the TurtleBot's other pack on the way
-        # (going back up if it gets more than twice this off before it's down)
-        self.descend_radius = param('descend_radius', 0.02).value
+        # (Holding the charged pack, the arm stays at the height the servoing started at while the slot isn't in reach
+        # yet, and comes down to the hover the moment it is: see _servo_loop)
 
     # ------------------------------------------------------------------
     # The swap
@@ -215,7 +217,6 @@ class MovingSwap(BatterySwapNode):
         q_start, p_start = self.joint_positions(), None
         phase, lined_up_since, grip_future, grip_started = 'align', None, None, None
         lost_warned, last_log = False, 0.0
-        down = False  # came down from the start height to the hover (see descend_radius)
         t_prev = time.time()
         self.say('SWAPPING')
         self.get_logger().info(f'Tracking: {todo[0][0]} on slot {todo[0][1]}')
@@ -277,15 +278,10 @@ class MovingSwap(BatterySwapNode):
             # The lab 7 workspace controller
             # Slot not in reach yet: hold over track_x_min (lined up in y), no feedforward
             approaching = x_d < self.track_x_min
-            # Holding the charged pack: stay up at the start height until the slot is in reach and right below
-            if kind == 'place' and phase == 'align':
-                off = math.hypot(max(x_d, self.track_x_min) - p[0], y_d - p[1])
-                if approaching or off > 2 * self.descend_radius:
-                    down = False
-                elif off < self.descend_radius:
-                    down = True
-                if not down:
-                    goal_z = max(goal_z, p_start[2])
+            # Holding the charged pack: stay up at the start height while the slot is still coming (out of reach),
+            # so the pack can't hit the TurtleBot's other pack; down to the hover, ready to place, once it's tracking
+            if kind == 'place' and phase == 'align' and approaching:
+                goal_z = max(goal_z, p_start[2])
             xi = error_twist(pose_matrix((max(x_d, self.track_x_min), y_d, goal_z), R_d), g)
             if xi_prev is None:
                 xi_prev = xi  # no derivative kick on the first cycle
@@ -314,8 +310,8 @@ class MovingSwap(BatterySwapNode):
             if time.time() - last_log > 1.0:
                 last_log = time.time()
                 waiting = f' (coming: waiting at x {self.track_x_min:.2f})' if approaching else ''
-                if kind == 'place' and phase == 'align' and not down:
-                    waiting += ', staying up until lined up'
+                if kind == 'place' and phase == 'align' and approaching:
+                    waiting += ', staying up until then'
                 self.get_logger().info(f'{kind} slot {slot} ({phase}{waiting}): {e_xy * 1000:.0f} mm off, '
                                        f'{e_z * 1000:+.0f} mm to go down/up, tray at x {x_d:.3f}, '
                                        f'fastest joint {np.abs(qd).max():.3f} rad/s, commands '
@@ -328,7 +324,7 @@ class MovingSwap(BatterySwapNode):
                     f'J condition {np.linalg.cond(J):.0f}; command endings {dict(self.servo_endings)}')
             if phase == 'align':
                 # Only go down on a fresh tag reading (not on the prediction alone)
-                if e_xy < self.tolerance and abs(e_z) < 0.005 and target[2] < self.tag_timeout:
+                if e_xy < self.tolerance and abs(e_z) < self.z_tolerance and target[2] < self.tag_timeout:
                     lined_up_since = lined_up_since or time.time()
                     if time.time() - lined_up_since >= self.confirm_time:
                         self.get_logger().info(f'Lined up over slot {slot} ({e_xy * 1000:.0f} mm): lowering')
