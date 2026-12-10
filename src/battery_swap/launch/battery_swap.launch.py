@@ -56,8 +56,8 @@ MOVING_STATION_X = 0.85
 MOVING_TRAY_SLOTS = [0.025, 0.842, 0.02, -0.04, 0.842, 0.02]
 # The TurtleBot's speed through the station: the driver drives it, the arm uses it as the feedforward. 3 cm/s:
 # lining up, lowering, letting go, over, lowering, grabbing and lifting take ~9 s, so the tray moves ~27 cm, inside
-# the arm's reach window (track_x_min..track_x_max, 37 cm). 12/10: 5 cm/s (3 worked, 6 too fast)
-MOVING_PASS_SPEED = 0.05
+# the arm's reach window (track_x_min..track_x_max, 37 cm). 12/10: 4.5 cm/s (3 worked, 6 too fast, 5 too)
+MOVING_PASS_SPEED = 0.045
 # Where the arm starts following a slot (base_link x); below it the slot is out of reach
 MOVING_TRACK_X_MIN = -0.20
 # 12/10: the TurtleBot keeps its cruise speed through the run-up and slows to pass_speed 5 cm before the first
