@@ -18,8 +18,11 @@ speed along the lane. The feedback takes care of the rest (its real speed is a b
 A pass that doesn't work out (tag lost, tray out of reach, the robot went by unseen) isn't a failure: the arm
 rises, goes back to the watch point and carries on with the next pass from where it left off.
 
-The joint speeds go to the UR's trajectory controller as one short trajectory (servo_horizon long) per cycle:
-if the commands stop, the arm stops.
+The joint speeds go to the UR's trajectory controller as one short trajectory per cycle: at qd for servo_horizon,
+then slowing to a stop over another servo_horizon. The real controller rejects a trajectory whose last point
+still has speed (allow_nonzero_velocity_at_trajectory_end is false), so it has to end stopped; the next cycle
+replaces it long before that. If the commands stop, the arm stops. If the controller keeps rejecting them, the
+pass fails (instead of 'tracking' an arm that isn't moving).
 """
 import math
 import queue
@@ -163,6 +166,7 @@ class MovingSwap(BatterySwapNode):
         if grab_depth is None:
             return 'failed'
         integral, xi_prev = np.zeros(6), None
+        self.servo_sent, self.servo_rejected, self.servo_accepted = 0, 0, 0
         phase, lined_up_since, grip_future, grip_started = 'align', None, None, None
         lost_warned, last_log = False, 0.0
         t_prev = time.time()
@@ -222,6 +226,12 @@ class MovingSwap(BatterySwapNode):
             if np.abs(qd).max() > self.max_joint_speed:
                 qd *= self.max_joint_speed / np.abs(qd).max()
             self.send_joint_speeds(q, qd)
+            if self.servo_rejected >= 10 and self.servo_accepted == 0:
+                self.stop_arm()
+                self.get_logger().error(
+                    f'The trajectory controller rejected all {self.servo_rejected} servo commands: the arm never '
+                    'moved. Look for the reason in the UR driver terminal')
+                return 'failed'
 
             # What to do next
             e_xy = math.hypot(x_d - p[0], y_d - p[1])
@@ -229,7 +239,10 @@ class MovingSwap(BatterySwapNode):
             if time.time() - last_log > 1.0:
                 last_log = time.time()
                 self.get_logger().info(f'{kind} slot {slot} ({phase}): {e_xy * 1000:.0f} mm off, '
-                                       f'{e_z * 1000:+.0f} mm to go down/up, tray at x {x_d:.3f}')
+                                       f'{e_z * 1000:+.0f} mm to go down/up, tray at x {x_d:.3f}, '
+                                       f'fastest joint {np.abs(qd).max():.3f} rad/s, commands '
+                                       f'{self.servo_accepted} accepted / {self.servo_rejected} rejected '
+                                       f'of {self.servo_sent}')
             if phase == 'align':
                 if e_xy < self.tolerance and abs(e_z) < 0.005:
                     lined_up_since = lined_up_since or time.time()
@@ -353,13 +366,29 @@ class MovingSwap(BatterySwapNode):
         return np.array([js.position[js.name.index(j)] for j in JOINTS])
 
     def send_joint_speeds(self, q, qd):
-        """Run the joints at qd for the next servo_horizon s (the next cycle replaces it)."""
-        goal = FollowJointTrajectory.Goal()
+        """Run the joints at qd for servo_horizon s, then slow to a stop over another servo_horizon (the next
+        cycle replaces it well before then). Counts what the controller accepts and rejects."""
         T = self.horizon
-        goal.trajectory = JointTrajectory(joint_names=JOINTS, points=[JointTrajectoryPoint(
-            positions=(q + qd * T).tolist(), velocities=qd.tolist(),
-            time_from_start=Duration(sec=int(T), nanosec=int((T % 1.0) * 1e9)))])
-        self.exec_ac.send_goal_async(goal)
+
+        def point(positions, velocities, t):
+            return JointTrajectoryPoint(positions=positions.tolist(), velocities=velocities.tolist(),
+                                        time_from_start=Duration(sec=int(t), nanosec=int((t % 1.0) * 1e9)))
+
+        goal = FollowJointTrajectory.Goal()
+        goal.trajectory = JointTrajectory(joint_names=JOINTS, points=[
+            point(q + qd * T, qd, T),
+            point(q + qd * 1.5 * T, np.zeros(6), 2 * T),  # slowing evenly from qd to 0 covers qd * T / 2
+        ])
+        self.servo_sent += 1
+        self.exec_ac.send_goal_async(goal).add_done_callback(self._servo_goal_response)
+
+    def _servo_goal_response(self, future):
+        handle = future.result()
+        if handle is not None and handle.accepted:
+            self.servo_accepted += 1
+        else:
+            self.servo_rejected += 1
+            self.get_logger().warn('Servo command rejected by the trajectory controller', throttle_duration_sec=1.0)
 
     def stop_arm(self):
         """Hold the arm where it is (ends the servoing)."""
