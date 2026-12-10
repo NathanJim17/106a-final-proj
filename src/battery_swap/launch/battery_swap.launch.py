@@ -34,13 +34,13 @@ from launch_ros.actions import Node
 # so pack tops at -0.183)
 # 12/9: the arm went to the pocket nearer the computer for bay 0, so the pockets are one pocket (7 cm) nearer
 # the arm than 0.525 / 0.595: bay 0 (charged pack, nearer the arm) at 0.455, bay 1 at 0.525
-LAB_RACK_BAYS = [-0.35, 0.455, -0.183, -0.35, 0.525, -0.183]
+LAB_RACK_BAYS = [-0.35, 0.455, -0.17, -0.35, 0.525, -0.17]
 
 # The TurtleBot's slots when it stops: [x1, y1, z1, x2, y2, z2] in base_link. x and y only set where the arm
 # waits holding the charged pack (the real x, y come from the tag). 12/9: y 0.80, so with the wrist at -180 the
 # camera (13 cm toward the arm from the gripper) is at y 0.67, the spot where it saw the tag well with the wrist
 # at 0 and the gripper at 0.54. z = pack tops.
-LAB_TRAY_SLOTS = [0.028, 0.80, 0.03, -0.042, 0.80, 0.03]
+LAB_TRAY_SLOTS = [0.028, 0.80, 0.02, -0.042, 0.80, 0.02]
 
 # Where the TurtleBot stops at the arm, in its odom x (m from where its bringup started). 12/8: 30 cm past
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
@@ -102,7 +102,8 @@ def nodes(context):
         parameters=[
             os.path.join(get_package_share_directory('ros2_aruco'), 'config', 'aruco_parameters.yaml'),
             {'marker_size': 0.055},
-        ],
+        ]
+
     )
 
     battery_swap_node = Node(
@@ -116,7 +117,7 @@ def nodes(context):
                      'velocity_scaling': 1.0,  # 12/9: the joints' full speed (default 0.3)
                      'station_x': LAB_STATION_X,
                      'tray_slots': LAB_TRAY_SLOTS,
-                     'tag_to_slots': [0.135, 0.125, 0.055, 0.135]}],
+                     'tag_to_slots': [0.045, 0.135, -0.02, 0.135]}],
     )
 
     actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,
