@@ -138,6 +138,10 @@ class MovingSwap(BatterySwapNode):
             return False
         self.rack[bay] = 'empty'
         watch = self.moving_watch_point()
+        # Straight up to the watch height before swinging over the lane, clear of the TurtleBot (12/10)
+        self.stage = 'up from the rack'
+        if not self.move_line(*self.rack_bays[bay][:2], watch[2]):
+            return self.put_back(bay)
         self.stage = 'moving to the watch point with the charged pack'
         if not self.move_to(*watch, yaw=self.watch_yaw):
             return self.put_back(bay)
@@ -162,6 +166,8 @@ class MovingSwap(BatterySwapNode):
 
         # 3) Dead pack into the rack. The TurtleBot is already done, so only log a failure here.
         dead_bay = self.rack.index('empty')
+        if not self.high_to_rack(dead_bay, watch):
+            self.get_logger().warn('Could not get over the rack the high way: placing the dead pack directly')
         if self.place(*self.rack_bays[dead_bay], 'dead pack into bay %d' % dead_bay):
             self.rack[dead_bay] = 'charged'  # dummy packs: back in the rack = ready for the next swap
         else:
@@ -417,11 +423,20 @@ class MovingSwap(BatterySwapNode):
         thinks the rack is empty and every request after fails at once). False either way."""
         if todo and todo[0][0] == 'place' and self.gripper_closed:
             self.get_logger().warn(f'Putting the charged pack back into bay {bay}')
-            g = self.flange_pose()
-            if g is not None:  # up from the tray first, then the rack
-                self.move_line(g[0, 3], g[1, 3], self.moving_watch_point()[2], self.tray_grip_yaw)
+            self.high_to_rack(bay, self.moving_watch_point())
             return self.put_back(bay)
         return False
+
+    def high_to_rack(self, bay, watch):
+        """Back to the watch point in a straight line (up, and back up the lane, away from the TurtleBot), then
+        over the bay at the watch height, so the way to the rack never swings low near the TurtleBot (12/10)."""
+        self.stage = 'back to the watch point, then over the rack'
+        g = self.flange_pose()
+        if g is None:
+            return False
+        if np.linalg.norm(g[:3, 3] - np.array(watch)) > 0.01 and not self.move_line(*watch, self.watch_yaw):
+            return False
+        return self.move_to(*self.rack_bays[bay][:2], watch[2])
 
     def back_to_watch(self, watch):
         """Straight up from wherever the pass ended, then back to the watch point."""
