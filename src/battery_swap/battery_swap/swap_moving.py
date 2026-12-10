@@ -114,6 +114,10 @@ class MovingSwap(BatterySwapNode):
         self.preposition = param('preposition', True).value
         # Aim this many seconds of pass_speed ahead of the slot: the control loop always runs a little behind. 12/10: 0.06 s = 3 mm at 5 cm/s (0.1 s led too much past 3 cm/s)
         self.servo_lead = param('servo_lead', 0.06).value
+        # Flange height while waiting over track_x_min with the charged pack. 12/10: was the watch height (0.385),
+        # where x -0.20 is ~4 mm from out of reach (J condition ~320); at 0.30 it's 25. The held pack's bottom is
+        # then ~10 cm over the other pack's top (8 cm above the 0.217 hover, which itself clears it by ~2 cm)
+        self.wait_z = param('wait_z', 0.30).value
         # (Holding the charged pack, the arm stays at the height the servoing started at while the slot isn't in reach
         # yet, and comes down to the hover the moment it is: see _servo_loop)
 
@@ -290,10 +294,10 @@ class MovingSwap(BatterySwapNode):
             # The lab 7 workspace controller
             # Slot not in reach yet: hold over track_x_min (lined up in y), no feedforward
             approaching = x_d < self.track_x_min
-            # Holding the charged pack: stay up at the start height while the slot is still coming (out of reach),
+            # Holding the charged pack: stay up at wait_z while the slot is still coming (out of reach),
             # so the pack can't hit the TurtleBot's other pack; down to the hover, ready to place, once it's tracking
             if kind == 'place' and phase == 'align' and approaching:
-                goal_z = max(goal_z, p_start[2])
+                goal_z = max(goal_z, self.wait_z)
             xi = error_twist(pose_matrix((max(x_d, self.track_x_min), y_d, goal_z), R_d), g)
             if xi_prev is None:
                 xi_prev = xi  # no derivative kick on the first cycle
