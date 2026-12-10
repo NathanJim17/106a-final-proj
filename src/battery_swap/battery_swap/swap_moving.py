@@ -118,6 +118,9 @@ class MovingSwap(BatterySwapNode):
         # where x -0.20 is ~4 mm from out of reach (J condition ~320); at 0.30 it's 25. The held pack's bottom is
         # then ~10 cm over the other pack's top (8 cm above the 0.217 hover, which itself clears it by ~2 cm)
         self.wait_z = param('wait_z', 0.30).value
+        # Flange height for going between the rack and the lane (12/10): the watch height (0.385) was higher than
+        # needed; at 0.30 the held pack is still ~10 cm over the TurtleBot's packs
+        self.transit_z = param('transit_z', 0.30).value
         # (Holding the charged pack, the arm stays at the height the servoing started at while the slot isn't in reach
         # yet, and comes down to the hover the moment it is: see _servo_loop)
 
@@ -138,9 +141,9 @@ class MovingSwap(BatterySwapNode):
             return False
         self.rack[bay] = 'empty'
         watch = self.moving_watch_point()
-        # Straight up to the watch height before swinging over the lane, clear of the TurtleBot (12/10)
+        # Straight up to transit_z before swinging over the lane, clear of the TurtleBot (12/10)
         self.stage = 'up from the rack'
-        if not self.move_line(*self.rack_bays[bay][:2], watch[2]):
+        if not self.move_line(*self.rack_bays[bay][:2], self.transit_z):
             return self.put_back(bay)
         self.stage = 'moving to the watch point with the charged pack'
         if not self.move_to(*watch, yaw=self.watch_yaw):
@@ -429,15 +432,17 @@ class MovingSwap(BatterySwapNode):
         return False
 
     def high_to_rack(self, bay, watch):
-        """Back to the watch point in a straight line (up, and back up the lane, away from the TurtleBot), then
-        over the bay at the watch height, so the way to the rack never swings low near the TurtleBot (12/10)."""
-        self.stage = 'back to the watch point, then over the rack'
+        """In a straight line to the watch point's x, y at transit_z (up, and back up the lane, away from the
+        TurtleBot), then over the bay at transit_z, so the way to the rack never swings low near the TurtleBot
+        (12/10)."""
+        self.stage = 'back over the lane, then over the rack'
         g = self.flange_pose()
         if g is None:
             return False
-        if np.linalg.norm(g[:3, 3] - np.array(watch)) > 0.01 and not self.move_line(*watch, self.watch_yaw):
+        above_lane = np.array([watch[0], watch[1], self.transit_z])
+        if np.linalg.norm(g[:3, 3] - above_lane) > 0.01 and not self.move_line(*above_lane, self.watch_yaw):
             return False
-        return self.move_to(*self.rack_bays[bay][:2], watch[2])
+        return self.move_to(*self.rack_bays[bay][:2], self.transit_z)
 
     def back_to_watch(self, watch):
         """Straight up from wherever the pass ended, then back to the watch point."""
