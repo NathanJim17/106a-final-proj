@@ -112,8 +112,8 @@ class MovingSwap(BatterySwapNode):
         # ~8 s before the slot came in reach): the arm goes over x track_x_min and waits there
         # (lined up in y), then follows the slot once it gets there. false: wait at the watch point until then.
         self.preposition = param('preposition', True).value
-        # Aim this many seconds of pass_speed ahead of the slot: the control loop always runs a little behind. 12/10: 0.06 s = 3 mm at 5 cm/s (0.1 s led too much past 3 cm/s)
-        self.servo_lead = param('servo_lead', 0.06).value
+        # Aim this many seconds of pass_speed ahead of the slot: the control loop always runs a little behind. 12/10: 0.03 s = 1 mm at 3.5 cm/s (0.1 s, then 0.06 s at 4 cm/s, led too much)
+        self.servo_lead = param('servo_lead', 0.03).value
         # Flange height while waiting over track_x_min with the charged pack. 12/10: was the watch height (0.385),
         # where x -0.20 is ~4 mm from out of reach (J condition ~320); at 0.30 it's 25. The held pack's bottom is
         # then ~10 cm over the other pack's top (8 cm above the 0.217 hover, which itself clears it by ~2 cm)
