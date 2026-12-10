@@ -8,6 +8,8 @@ Block 3: the camera panels. The UR7e wrist RealSense and the TurtleBot's Pi came
 under the robot's name like in the labs (/apple/image_raw).
 Block 4: the ArUco tag outline. Tags from /aruco_markers are drawn on the wrist view with the
 camera's intrinsics from camera_info, labeled with their ID and distance.
+Block 5: the pack row. Where the packs are (rack, gripper, the plate on the TurtleBot) from the station's
+/pack_state, with the TurtleBot's pack showing its charge from /swap_battery.
 """
 import math
 import os
@@ -18,7 +20,7 @@ import numpy as np
 import rclpy
 from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from ros2_aruco_interfaces.msg import ArucoMarkers
 from sensor_msgs.msg import BatteryState, CameraInfo, CompressedImage, Image
 from std_msgs.msg import String
@@ -363,6 +365,129 @@ class CameraView(QWidget):
         p.drawText(QRectF(14, self.height() - 24, self.width() - 28, 20), Qt.AlignLeft | Qt.AlignVCenter, self.topic)
 
 
+def parse_pack_state(text):
+    """'rack=charged,empty;gripper=none;tray=full,empty' -> {'rack': [...], 'gripper': 'none', 'tray': [...]}.
+    None if it doesn't parse."""
+    try:
+        parts = dict(item.split("=", 1) for item in text.split(";"))
+        return {"rack": parts["rack"].split(","), "gripper": parts["gripper"], "tray": parts["tray"].split(",")}
+    except (KeyError, ValueError):
+        return None
+
+
+class PackRow(QWidget):
+    """Charging rack -> gripper -> plate on the TurtleBot. A charged pack the arm just put on the plate
+    shows as charged (100%); the TurtleBot's own pack shows /swap_battery."""
+
+    def __init__(self, low_level):
+        super().__init__()
+        self.low_level = low_level
+        self.state = None   # parsed /pack_state
+        self.fresh = set()  # plate slots holding the charged pack from this swap
+        self.level = None   # TurtleBot's pack, percent
+        self.setFixedHeight(112)
+
+    def set_state(self, text):
+        new = parse_pack_state(text)
+        if new is None:
+            return
+        old = self.state["tray"] if self.state else new["tray"]
+        for k, s in enumerate(new["tray"]):
+            # filled while the other slot already had the TurtleBot's pack: the arm's charged pack
+            if s == "full" and k < len(old) and old[k] == "empty" and new["tray"].count("full") > 1:
+                self.fresh.add(k)
+        if new["gripper"] == "none" and new["tray"].count("full") <= 1:
+            self.fresh.clear()  # swap over: the charged pack is the TurtleBot's pack now
+        self.state = new
+        self.update()
+
+    def set_level(self, level):
+        self.level = level
+        self.update()
+
+    def color(self, level):
+        return GREEN if level > 50 else YELLOW if level > self.low_level else RED
+
+    def draw_pack(self, p, rect, kind, level=None):
+        """kind: 'empty', 'charged', or 'level' (fill and text from level)."""
+        if kind == "empty":
+            p.setPen(QPen(GRAY_RING, 2, Qt.DashLine))
+            p.setBrush(Qt.NoBrush)
+            p.drawRoundedRect(rect, 7, 7)
+            p.setPen(Qt.NoPen)
+            p.setBrush(GRAY_RING)
+            p.drawRoundedRect(QRectF(rect.right() + 2, rect.center().y() - 6, 5, 12), 2, 2)
+            p.setPen(GRAY_TEXT)
+            p.setFont(QFont("Lato", 9))
+            p.drawText(rect, Qt.AlignCenter, "empty")
+            return
+        value = 100 if kind == "charged" else (level if level is not None else 0)
+        p.setPen(QPen(INK, 3))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(rect, 7, 7)
+        p.setPen(Qt.NoPen)
+        p.setBrush(INK)
+        p.drawRoundedRect(QRectF(rect.right() + 2, rect.center().y() - 6, 5, 12), 2, 2)
+        inner = rect.adjusted(5, 5, -5, -5)
+        p.setBrush(self.color(value))
+        p.drawRoundedRect(QRectF(inner.left(), inner.top(), inner.width() * value / 100.0, inner.height()), 3, 3)
+        p.setPen(INK)
+        p.setFont(QFont("Lato", 10, QFont.Bold))
+        text = "charged" if kind == "charged" else ("--" if level is None else f"{level:.0f}%")
+        p.drawText(rect, Qt.AlignCenter, text)
+
+    def draw_card(self, p, rect, title, packs):
+        """packs: list of (kind, level, label) side by side."""
+        p.setPen(QPen(QColor("#E3E7EB"), 1))
+        p.setBrush(QColor("white"))
+        p.drawRoundedRect(rect, 10, 10)
+        p.setPen(QColor(MUTED))
+        p.setFont(QFont("Lato", 8, QFont.Bold))
+        p.drawText(QRectF(rect.left() + 12, rect.top() + 6, rect.width() - 24, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                   title.upper())
+        gap = 18
+        width = min(150, (rect.width() - 24 - gap * (len(packs) - 1)) / len(packs))
+        x = rect.center().x() - (width * len(packs) + gap * (len(packs) - 1)) / 2
+        for kind, level, label in packs:
+            box = QRectF(x, rect.top() + 34, width - 8, 34)
+            self.draw_pack(p, box, kind, level)
+            p.setPen(QColor(MUTED))
+            p.setFont(QFont("Lato", 8))
+            p.drawText(QRectF(x - 10, box.bottom() + 4, width + 12, 16), Qt.AlignHCenter | Qt.AlignTop, label)
+            x += width + gap
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        if self.state is None:
+            p.setPen(GRAY_TEXT)
+            p.setFont(QFont("Lato", 11))
+            p.drawText(QRectF(self.rect()), Qt.AlignCenter, "waiting for /pack_state (from the station)")
+            return
+        # card widths 1 : 0.62 : 1 with 34 px arrows between
+        arrow = 34
+        unit = (self.width() - 2 * arrow) / 2.62
+        rack_r = QRectF(0, 0, unit, self.height())
+        grip_r = QRectF(unit + arrow, 0, 0.62 * unit, self.height())
+        tray_r = QRectF(grip_r.right() + arrow, 0, unit, self.height())
+
+        rack = [("charged" if s == "charged" else "empty", None, f"bay {k}") for k, s in enumerate(self.state["rack"])]
+        held = self.state["gripper"]
+        grip_label = {"charged": "charged pack", "dead": "dead pack to the rack"}.get(held, "open")
+        grip = [("charged" if held == "charged" else "level" if held == "dead" else "empty", self.level, grip_label)]
+        tray = []
+        for k, s in enumerate(self.state["tray"]):
+            kind = "empty" if s != "full" else "charged" if k in self.fresh else "level"
+            tray.append((kind, self.level, f"slot {k}"))
+        self.draw_card(p, rack_r, "Charging rack", rack)
+        self.draw_card(p, grip_r, "Gripper", grip)
+        self.draw_card(p, tray_r, "Plate on Apple", tray)
+        p.setPen(GRAY_TEXT)
+        p.setFont(QFont("Lato", 16))
+        for left in (rack_r.right(), grip_r.right()):
+            p.drawText(QRectF(left, 0, arrow, self.height()), Qt.AlignCenter, "\u21c4")
+
+
 class Dashboard(QWidget):
     def __init__(self, node):
         super().__init__()
@@ -426,11 +551,15 @@ class Dashboard(QWidget):
         cameras = QHBoxLayout()
         cameras.addWidget(self.wrist_view)
         cameras.addWidget(self.tb_view)
+        self.packs = PackRow(self.low_level)
+        right = QVBoxLayout()
+        right.addLayout(cameras, 1)
+        right.addWidget(self.packs)
 
         # battery on the left, cameras on the right, stepper along the bottom
         grid = QGridLayout(self)
         grid.addWidget(battery_panel, 0, 0)
-        grid.addLayout(cameras, 0, 1)
+        grid.addLayout(right, 0, 1)
         grid.setColumnStretch(1, 1)
         grid.addWidget(self.stepper, 1, 0, 1, 2)
         self.setWindowTitle("Battery Hot-Swap")
@@ -447,6 +576,9 @@ class Dashboard(QWidget):
         node.create_subscription(tb_type, tb_topic, self.tb_view.on_frame, qos_profile_sensor_data)
         node.create_subscription(CameraInfo, wrist_info_topic, self.on_wrist_info, qos_profile_sensor_data)
         node.create_subscription(ArucoMarkers, "aruco_markers", self.on_tags, 10)
+        # latched on the station's side: get the last state even if the station started first
+        node.create_subscription(String, "pack_state", lambda msg: self.packs.set_state(msg.data),
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
     def on_wrist_info(self, msg):
         self.wrist_view.info = msg
@@ -488,6 +620,7 @@ class Dashboard(QWidget):
         # BatteryState uses 0.0 to 1.0 in a float32, so 0.2 arrives as 20.0000003: round to what we show
         self.level = round(msg.percentage * 100.0)
         self.battery.set_level(self.level)
+        self.packs.set_level(self.level)
         self.percent.setText(f"{self.level}%")
         self.update_mood()
 

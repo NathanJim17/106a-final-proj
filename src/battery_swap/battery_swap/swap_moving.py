@@ -139,7 +139,7 @@ class MovingSwap(BatterySwapNode):
         bay = ready[0]
         if not self.pick(*self.rack_bays[bay], 'charged pack from bay %d' % bay):
             return False
-        self.rack[bay] = 'empty'
+        self.set_rack(bay, 'empty')
         watch = self.moving_watch_point()
         # Straight up to transit_z before swinging over the lane, clear of the TurtleBot (12/10)
         self.stage = 'up from the rack'
@@ -172,7 +172,7 @@ class MovingSwap(BatterySwapNode):
         if not self.high_to_rack(dead_bay, watch):
             self.get_logger().warn('Could not get over the rack the high way: placing the dead pack directly')
         if self.place(*self.rack_bays[dead_bay], 'dead pack into bay %d' % dead_bay):
-            self.rack[dead_bay] = 'charged'  # dummy packs: back in the rack = ready for the next swap
+            self.set_rack(dead_bay, 'charged')  # dummy packs: back in the rack = ready for the next swap
         else:
             self.get_logger().error('Could not put the dead pack down: check the gripper and rack')
         self.go_tuck()
@@ -378,12 +378,12 @@ class MovingSwap(BatterySwapNode):
                         grip_done_at = time.time()
                     if kind == 'place':
                         self.gripper_closed = False
-                        self.tray[slot] = 'full'
+                        self.set_tray(slot, 'full')
                         phase = 'raise'
                     elif time.time() - grip_done_at >= self.grab_settle:  # fingers closed: now lift
                         self.gripper_closed = True
                         self.held_depth = grab_depth
-                        self.tray[slot] = 'empty'
+                        self.set_tray(slot, 'empty')
                         phase = 'raise'
                 elif time.time() - grip_started > self.gripper_timeout:
                     self.stop_arm()

@@ -20,6 +20,7 @@ import rclpy.time
 from rclpy.action import ActionClient
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from tf2_ros import Buffer, TransformListener
 
 from control_msgs.action import FollowJointTrajectory
@@ -108,6 +109,12 @@ class BatterySwapNode(Node):
         self.create_subscription(Odometry, '/odom', self.odom_callback, 10)
         self.create_subscription(String, '/swap_request', self.request_callback, 10)
         self.status_pub = self.create_publisher(String, '/swap_status', 10)
+        # Where the packs are, for the dashboard: "rack=charged,empty;gripper=none;tray=full,empty", sent each
+        # time a pack moves. Latched (transient local) so a dashboard started later still gets the last one.
+        self.gripper_pack = 'none'  # 'charged' (from the rack), 'dead' (from the tray) or 'none'
+        self.pack_pub = self.create_publisher(
+            String, '/pack_state', QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+        self.publish_packs()
 
         self.exec_ac = ActionClient(
             self, FollowJointTrajectory,
@@ -143,6 +150,27 @@ class BatterySwapNode(Node):
         """Tell the TurtleBot something on /swap_status (and log it)."""
         self.get_logger().info(f'-> {text}')
         self.status_pub.publish(String(data=text))
+
+    # ------------------------------------------------------------------
+    # Pack bookkeeping: every move of a pack goes through these, so /pack_state stays current
+    # ------------------------------------------------------------------
+    def set_rack(self, bay, state):
+        """Rack bay `bay` is now 'charged' or 'empty'. Packs only leave the rack charged and only go into it
+        from the gripper, so this also says what the gripper holds."""
+        self.rack[bay] = state
+        self.gripper_pack = 'charged' if state == 'empty' else 'none'
+        self.publish_packs()
+
+    def set_tray(self, slot, state):
+        """Tray slot `slot` is now 'full' or 'empty'. The arm only puts charged packs on the tray and only
+        takes dead ones off, so this also says what the gripper holds."""
+        self.tray[slot] = state
+        self.gripper_pack = 'none' if state == 'full' else 'dead'
+        self.publish_packs()
+
+    def publish_packs(self):
+        self.pack_pub.publish(String(data=f"rack={','.join(self.rack)};gripper={self.gripper_pack};"
+                                          f"tray={','.join(self.tray)}"))
 
     def wait_for_message(self, word, timeout=None):
         """Block until the TurtleBot says `word`. False if `timeout` seconds pass first."""
@@ -209,7 +237,7 @@ class BatterySwapNode(Node):
         x, y, top = self.rack_bays[bay]
         failed_at = self.stage  # keep what failed for the summary, not the putting back
         if self.place(x, y, top, 'charged pack back into bay %d' % bay):
-            self.rack[bay] = 'charged'
+            self.set_rack(bay, 'charged')
             self.stage = failed_at
         else:
             self.get_logger().error(f'Could not put the charged pack back into bay {bay}: reset the packs by hand '
