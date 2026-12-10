@@ -96,6 +96,10 @@ class MovingSwap(BatterySwapNode):
         # waiting), past track_x_max it gives up the pass
         self.track_x_min = param('track_x_min', -0.15).value
         self.track_x_max = param('track_x_max', 0.22).value
+        # Start servoing as soon as the tag is seen, even with the slot before track_x_min (12/10: it saw the tag
+        # ~8 s before the slot came in reach): the arm comes down to the hover over x track_x_min and waits there
+        # (lined up in y), then follows the slot once it gets there. false: wait at the watch point until then.
+        self.preposition = param('preposition', True).value
 
     # ------------------------------------------------------------------
     # The swap
@@ -157,7 +161,7 @@ class MovingSwap(BatterySwapNode):
             self.get_logger().info(f'At the watch point ({self.holding()}), waiting for the TurtleBot (ARRIVING)')
 
         slot = todo[0][1]
-        self.stage = f'waiting for ArUco tag {self.tag_id} with the tray in reach'
+        self.stage = f'waiting for ArUco tag {self.tag_id}'
         last_log = time.time()
         while True:
             if not rclpy.ok():
@@ -168,7 +172,7 @@ class MovingSwap(BatterySwapNode):
                 return 'unmoved'
             target = self.slot_target(slot)
             if target is not None and target[2] < self.tag_timeout:
-                if self.track_x_min <= target[0] <= self.track_x_max:
+                if (self.preposition or self.track_x_min <= target[0]) and target[0] <= self.track_x_max:
                     break
             if time.time() - last_log > 5.0:
                 last_log = time.time()
@@ -226,7 +230,10 @@ class MovingSwap(BatterySwapNode):
             if target is None or target[2] >= self.tag_timeout:
                 # Not seen lately: keep going from the last reading, moved on at pass_speed (slot_target does that),
                 # for tag_grace s; once committed (gripper working, or the dead pack in it), until it's done
-                if target is None or (not committed and target[2] >= self.tag_grace):
+                # Before the slot is in reach (prepositioned at track_x_min) the tag may be out of the camera's
+                # view: wait on the prediction there (the pass ends past track_x_max if it never shows up)
+                in_reach = target is not None and target[0] >= self.track_x_min
+                if target is None or (not committed and in_reach and target[2] >= self.tag_grace):
                     self.stop_arm()
                     seen = 'never seen' if target is None else f'not seen for {target[2]:.1f} s'
                     p_now = self.flange_pose()
@@ -261,10 +268,12 @@ class MovingSwap(BatterySwapNode):
                                        f'{np.round(p, 3).tolist()}')
 
             # The lab 7 workspace controller
-            xi = error_twist(pose_matrix((x_d, y_d, goal_z), R_d), g)
+            # Slot not in reach yet: hold over track_x_min (lined up in y, at the hover), no feedforward
+            approaching = x_d < self.track_x_min
+            xi = error_twist(pose_matrix((max(x_d, self.track_x_min), y_d, goal_z), R_d), g)
             if xi_prev is None:
                 xi_prev = xi  # no derivative kick on the first cycle
-            v_ff = np.array([self.pass_speed, 0.0, 0.0, 0.0, 0.0, 0.0])
+            v_ff = np.array([0.0 if approaching else self.pass_speed, 0.0, 0.0, 0.0, 0.0, 0.0])
             V = v_ff + self.kp * xi + self.kd * (xi - xi_prev) / dt + self.ki * integral
             integral = self.alpha * integral + xi * dt
             xi_prev = xi
@@ -288,7 +297,8 @@ class MovingSwap(BatterySwapNode):
             e_z = goal_z - p[2]
             if time.time() - last_log > 1.0:
                 last_log = time.time()
-                self.get_logger().info(f'{kind} slot {slot} ({phase}): {e_xy * 1000:.0f} mm off, '
+                waiting = f' (coming: waiting at x {self.track_x_min:.2f})' if approaching else ''
+                self.get_logger().info(f'{kind} slot {slot} ({phase}{waiting}): {e_xy * 1000:.0f} mm off, '
                                        f'{e_z * 1000:+.0f} mm to go down/up, tray at x {x_d:.3f}, '
                                        f'fastest joint {np.abs(qd).max():.3f} rad/s, commands '
                                        f'{self.servo_accepted} accepted / {self.servo_rejected} rejected '
@@ -299,7 +309,8 @@ class MovingSwap(BatterySwapNode):
                     f'{np.round(q - q_start, 3).tolist()} rad and the flange {np.linalg.norm(p - p_start) * 1000:.0f} mm; '
                     f'J condition {np.linalg.cond(J):.0f}; command endings {dict(self.servo_endings)}')
             if phase == 'align':
-                if e_xy < self.tolerance and abs(e_z) < 0.005:
+                # Only go down on a fresh tag reading (not on the prediction alone)
+                if e_xy < self.tolerance and abs(e_z) < 0.005 and target[2] < self.tag_timeout:
                     lined_up_since = lined_up_since or time.time()
                     if time.time() - lined_up_since >= self.confirm_time:
                         self.get_logger().info(f'Lined up over slot {slot} ({e_xy * 1000:.0f} mm): lowering')
