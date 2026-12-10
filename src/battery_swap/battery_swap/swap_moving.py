@@ -85,6 +85,12 @@ class MovingSwap(BatterySwapNode):
         self.confirm_time = param('confirm_time', 0.5).value  # s lined up before going down (= confident)
         self.lost_tolerance = param('servo_lost_tolerance', 0.015).value  # m off while lowering -> back up, line up again
         self.tag_timeout = param('tag_timeout', 0.5).value  # s without a tag reading = lost
+        # ...but keep following the slot from the last reading (moved on at pass_speed) for this long before giving up
+        # the pass: the lab camera lost the tag right as the gripper got over the slot, and while the arm moved fast
+        self.tag_grace = param('tag_grace', 2.0).value
+        # After the servoing: wait this long at most for the arm to stop before switching back to the trajectory
+        # controller (a MoveIt move started while it still moved failed: 'Trajectory execution failed', 12/10)
+        self.settle_timeout = param('settle_timeout', 2.0).value
         self.gripper_timeout = param('servo_gripper_timeout', 30.0).value  # s for /toggle_gripper (as set_gripper)
         # Slot x (base_link) where the arm may follow the tray: before track_x_min it's out of reach (keep
         # waiting), past track_x_max it gives up the pass
@@ -118,13 +124,15 @@ class MovingSwap(BatterySwapNode):
         while todo:
             self.say('READY')
             outcome = self.one_pass(todo)
-            if outcome in ('failed', 'shutdown'):
+            if outcome == 'shutdown':
                 return False
+            if outcome == 'failed':
+                return self.give_back(todo, bay)
             if todo:
                 self.get_logger().warn(f'Not done this pass ({todo[0][0]} slot {todo[0][1]} next): '
                                        'back to the watch point for the next pass')
                 if outcome == 'moved' and not self.back_to_watch(watch):
-                    return False
+                    return self.give_back(todo, bay)
         self.say('CLEAR')
         self.say('DONE')
 
@@ -216,14 +224,23 @@ class MovingSwap(BatterySwapNode):
 
             target = self.slot_target(slot)
             if target is None or target[2] >= self.tag_timeout:
-                if not committed or target is None:
+                # Not seen lately: keep going from the last reading, moved on at pass_speed (slot_target does that),
+                # for tag_grace s; once committed (gripper working, or the dead pack in it), until it's done
+                if target is None or (not committed and target[2] >= self.tag_grace):
                     self.stop_arm()
-                    self.get_logger().warn(f'Lost ArUco tag {self.tag_id} ({phase}): giving up this pass')
+                    seen = 'never seen' if target is None else f'not seen for {target[2]:.1f} s'
+                    p_now = self.flange_pose()
+                    where = '' if p_now is None else f', flange at {np.round(p_now[:3, 3], 3).tolist()}'
+                    self.get_logger().warn(f'Lost ArUco tag {self.tag_id} ({phase}, {seen}{where}): '
+                                           'giving up this pass')
                     return 'moved'
                 if not lost_warned:
                     lost_warned = True
-                    self.get_logger().warn(f'Lost ArUco tag {self.tag_id} during the {phase}: '
-                                           'following pass_speed alone until the pack is off the tray')
+                    self.get_logger().warn(f'ArUco tag {self.tag_id} not seen for {target[2]:.1f} s during the {phase}: '
+                                           'following its last reading at pass_speed')
+            elif lost_warned:
+                lost_warned = False
+                self.get_logger().info(f'ArUco tag {self.tag_id} back')
             x_d, y_d = target[0], target[1]
             if x_d > self.track_x_max and not committed:
                 self.stop_arm()
@@ -351,6 +368,17 @@ class MovingSwap(BatterySwapNode):
         y = tag_y - cy if math.isnan(self.watch_y) else self.watch_y
         return (tag_x - self.look_ahead - cx, y, max(tops) + 2 * self.hover + self.fingertip_length)
 
+    def give_back(self, todo, bay):
+        """The swap failed: if the charged pack is still in the gripper, back into its bay (else the station
+        thinks the rack is empty and every request after fails at once). False either way."""
+        if todo and todo[0][0] == 'place' and self.gripper_closed:
+            self.get_logger().warn(f'Putting the charged pack back into bay {bay}')
+            g = self.flange_pose()
+            if g is not None:  # up from the tray first, then the rack
+                self.move_line(g[0, 3], g[1, 3], self.moving_watch_point()[2], self.tray_grip_yaw)
+            return self.put_back(bay)
+        return False
+
     def back_to_watch(self, watch):
         """Straight up from wherever the pass ended, then back to the watch point."""
         self.stage = 'back to the watch point'
@@ -409,6 +437,8 @@ class MovingSwap(BatterySwapNode):
         if self.servo_command != 'velocity' or on == self.velocity_active:
             return True
         self.velocity_pub.publish(Float64MultiArray(data=[0.0] * 6))
+        if not on:
+            self.wait_until_still()
         velocity, trajectory = 'forward_velocity_controller', 'scaled_joint_trajectory_controller'
         req = SwitchController.Request()
         req.activate_controllers = [velocity if on else trajectory]
@@ -426,6 +456,19 @@ class MovingSwap(BatterySwapNode):
         self.velocity_active = on
         self.get_logger().info(f'Switched to {req.activate_controllers[0]}')
         return True
+
+    def wait_until_still(self):
+        """Wait (settle_timeout at most) until /joint_states says the arm has stopped."""
+        start = time.time()
+        while time.time() - start < self.settle_timeout:
+            js = self.joint_state
+            if js is not None and len(js.velocity) == len(js.name):
+                speed = max(abs(js.velocity[js.name.index(j)]) for j in JOINTS)
+                if speed < 0.01:
+                    return True
+            time.sleep(0.02)
+        self.get_logger().warn(f'The arm was still moving {self.settle_timeout:.1f} s after the servoing stopped')
+        return False
 
     def send_joint_speeds(self, q, qd):
         """Run the joints at qd. velocity: straight to forward_velocity_controller. trajectory: for servo_horizon s,
