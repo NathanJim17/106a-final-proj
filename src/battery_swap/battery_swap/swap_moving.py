@@ -121,6 +121,13 @@ class MovingSwap(BatterySwapNode):
         # Flange height for going between the rack and the lane (12/10): the watch height (0.385) was higher than
         # needed; at 0.30 the held pack is still ~10 cm over the TurtleBot's packs
         self.transit_z = param('transit_z', 0.30).value
+        # Match the TurtleBot's heading (12/10): the tag's yaw in base_link minus tag_lane_yaw (its yaw with the
+        # TurtleBot straight on the lane: 2.0 deg, tf2_echo base_link ar_marker_2) turns the wrist and the slot
+        # offsets. Smoothed (each new reading moves it heading_smoothing of the way) and capped at heading_max
+        self.tag_lane_yaw = math.radians(param('tag_lane_yaw', 2.0).value)
+        self.heading_max = math.radians(param('heading_max', 15.0).value)
+        self.heading_smoothing = param('heading_smoothing', 0.3).value
+        self.heading, self.heading_stamp = 0.0, None
         # (Holding the charged pack, the arm stays at the height the servoing started at while the slot isn't in reach
         # yet, and comes down to the hover the moment it is: see _servo_loop)
 
@@ -229,7 +236,7 @@ class MovingSwap(BatterySwapNode):
         """Follow the tray with the workspace controller and work through todo. 'done', 'moved', 'failed' or
         'shutdown'."""
         F = self.fingertip_length
-        R_d = quat_to_R(*self.down_quat(self.tray_grip_yaw))
+        self.heading, self.heading_stamp = 0.0, None  # fresh for each pass
         grab_depth = self.grab_depth(self.pack_height)
         if grab_depth is None:
             return 'failed'
@@ -283,6 +290,7 @@ class MovingSwap(BatterySwapNode):
                 lost_warned = False
                 self.get_logger().info(f'ArUco tag {self.tag_id} back')
             x_d, y_d = target[0] + self.pass_speed * self.servo_lead, target[1]  # a little ahead (servo_lead)
+            R_d = quat_to_R(*self.down_quat(self.tray_grip_yaw + self.heading))  # turned with the TurtleBot
             if x_d > self.track_x_max and not committed:
                 self.stop_arm()
                 self.get_logger().warn(f'The tray went past x {self.track_x_max:.2f} before the {kind}: '
@@ -340,6 +348,7 @@ class MovingSwap(BatterySwapNode):
                     waiting += ', staying up until then'
                 self.get_logger().info(f'{kind} slot {slot} ({phase}{waiting}): {e_xy * 1000:.0f} mm off, '
                                        f'{e_z * 1000:+.0f} mm to go down/up, tray at x {x_d:.3f}, '
+                                       f'heading {math.degrees(self.heading):+.1f} deg, '
                                        f'fastest joint {np.abs(qd).max():.3f} rad/s, commands '
                                        f'{self.servo_accepted} accepted / {self.servo_rejected} rejected '
                                        f'of {self.servo_sent}')
@@ -462,12 +471,21 @@ class MovingSwap(BatterySwapNode):
                 return asked
 
     def tag_reading(self):
-        """(image time, x, y) of the TurtleBot's tag in base_link, the newest; None if never seen."""
+        """(image time, x, y) of the TurtleBot's tag in base_link, the newest; None if never seen. Updates
+        self.heading (the TurtleBot's heading off the lane, smoothed) on each new reading."""
         try:
             tf = self.tf_buffer.lookup_transform('base_link', f'ar_marker_{self.tag_id}', rclpy.time.Time())
         except Exception:
             return None
         t = rclpy.time.Time.from_msg(tf.header.stamp).nanoseconds * 1e-9
+        if t != self.heading_stamp:
+            r = tf.transform.rotation
+            R = quat_to_R(r.x, r.y, r.z, r.w)
+            off = math.atan2(R[1, 0], R[0, 0]) - self.tag_lane_yaw
+            off = max(-self.heading_max, min(self.heading_max, math.atan2(math.sin(off), math.cos(off))))
+            self.heading = off if self.heading_stamp is None else (
+                self.heading + self.heading_smoothing * (off - self.heading))
+            self.heading_stamp = t
         return t, tf.transform.translation.x, tf.transform.translation.y
 
     def slot_target(self, slot):
@@ -479,6 +497,8 @@ class MovingSwap(BatterySwapNode):
         t, tx, ty = reading
         age = self.now() - t
         dx, dy = self.tag_to_slots[slot]
+        c, s = math.cos(self.heading), math.sin(self.heading)  # the offsets turn with the TurtleBot
+        dx, dy = c * dx - s * dy, s * dx + c * dy
         return tx + dx + self.pass_speed * age, ty + dy, age
 
     def flange_pose(self):
