@@ -7,9 +7,12 @@ way first, and bring up the TurtleBot).
   ros2 launch battery_swap battery_swap.launch.py turtlebot:=false      # arm side only
   ros2 launch battery_swap battery_swap.launch.py mode:=rack_test       # no TurtleBot: pick from the rack, put back
   ros2 launch battery_swap battery_swap.launch.py log_level:=info       # every node's info logs, not just warnings/errors
+  ros2 launch battery_swap battery_swap.launch.py gui:=false            # no dashboard window
+  ros2 launch battery_swap battery_swap.launch.py gui_wrist_topic:=/camera/camera/color/image_raw/compressed
+                                                  # smooth wrist view (needs ros-humble-compressed-image-transport)
 
 Starts the RealSense, the camera TF, MoveIt, the lab obstacles, the ArUco tag finder, the station and
-(turtlebot:=true) the TurtleBot's virtual_battery + amr_driver. Both modes find the TurtleBot's slots from
+(turtlebot:=true) the TurtleBot's virtual_battery + amr_driver, and (gui:=true) the dashboard. Both modes find the TurtleBot's slots from
 its ArUco tag. Then trigger a swap:
   ros2 service call /drain_battery std_srvs/srv/Trigger
 """
@@ -84,6 +87,10 @@ DRIVER = {
                'slow_down_x': MOVING_SLOW_DOWN_X},
     'rack_test': None,  # no TurtleBot: the arm picks the charged pack from the rack and puts it back
 }
+
+
+# The dashboard window: closing it shouldn't stop the robots, so the shutdown handler skips it
+GUI_ACTIONS = []
 
 
 def nodes(context):
@@ -177,16 +184,36 @@ def nodes(context):
         actions.append(Node(package='amr', executable='amr_driver', output='screen',
                             arguments=swap_quiet, parameters=[DRIVER[mode], {'station_x': station_x}]))
 
+    if LaunchConfiguration('gui').perform(context).lower() == 'true':
+        gui_node = Node(
+            package='battery_swap',
+            executable='gui',
+            name='swap_gui',
+            output='screen',
+            arguments=swap_quiet,
+            parameters=[{
+                'wrist_topic': LaunchConfiguration('gui_wrist_topic').perform(context),
+                'tb_topic': LaunchConfiguration('gui_tb_topic').perform(context),
+            }],
+        )
+        GUI_ACTIONS.append(gui_node)
+        actions.append(gui_node)
+
     return actions
+
+
+def shutdown_unless_gui(event, context):
+    """Any process exiting stops everything, except the dashboard (its window was just closed)."""
+    if event.action in GUI_ACTIONS:
+        return None
+    return [EmitEvent(event=Shutdown(reason='A launched process exited'))]
 
 
 def generate_launch_description():
     # -------------------------
     # Global shutdown on any process exit
     # -------------------------
-    shutdown_on_any_exit = RegisterEventHandler(
-        OnProcessExit(on_exit=[EmitEvent(event=Shutdown(reason='A launched process exited'))])
-    )
+    shutdown_on_any_exit = RegisterEventHandler(OnProcessExit(on_exit=shutdown_unless_gui))
 
     return LaunchDescription([
         DeclareLaunchArgument('mode', default_value='two_slot',
@@ -207,6 +234,14 @@ def generate_launch_description():
         DeclareLaunchArgument('swap_log_level', default_value='info',
                               description="Log level of the station and the TurtleBot's nodes (their info lines "
                                           'are the swap progress: READY, SWAPPING, ...)'),
+        DeclareLaunchArgument('gui', default_value='true', description='Open the dashboard window'),
+        DeclareLaunchArgument('gui_wrist_topic', default_value='/camera/camera/color/image_raw',
+                              description='Wrist camera for the dashboard. Raw shows ~5 fps; '
+                                          '/camera/camera/color/image_raw/compressed shows ~30 but needs '
+                                          'ros-humble-compressed-image-transport'),
+        DeclareLaunchArgument('gui_tb_topic', default_value='/tb/camera/image_raw/compressed',
+                              description="TurtleBot Pi camera for the dashboard (camera_ros run with "
+                                          "-r __ns:=/tb on the TurtleBot)"),
         OpaqueFunction(function=nodes),
 
         # Global handler (keep at end)

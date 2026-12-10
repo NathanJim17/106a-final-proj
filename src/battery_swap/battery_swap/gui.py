@@ -6,7 +6,10 @@ Block 2: the swap stepper. It follows the handshake on /swap_request and /swap_s
 lights up each of the 7 steps as its message arrives.
 Block 3: the camera panels. The UR7e wrist RealSense (raw image) and the TurtleBot's Pi camera
 (compressed, since it comes over WiFi).
+Block 4: the ArUco tag outline. Tags from /aruco_markers are drawn on the wrist view with the
+camera's intrinsics from camera_info, labeled with their ID and distance.
 """
+import math
 import os
 import sys
 
@@ -16,7 +19,8 @@ import rclpy
 from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import BatteryState, CompressedImage, Image
+from ros2_aruco_interfaces.msg import ArucoMarkers
+from sensor_msgs.msg import BatteryState, CameraInfo, CompressedImage, Image
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer
@@ -46,6 +50,12 @@ STEPS = [
 ]
 STEP_INDEX = {name: k for k, (name, _, _) in enumerate(STEPS)}
 PARTY_SECONDS = 3.0  # how long the mascot celebrates after DONE
+# ros2_aruco estimates each pose with its own size table (it ignores marker_size): 5 cm for tags 1-5,
+# 15 cm for 6-11. Drawing the corners with the same size puts them back on the tag in the image.
+ARUCO_TAG_SIZE = {**{k: 0.05 for k in range(1, 6)}, **{k: 0.15 for k in range(6, 12)}}
+# ros2_aruco only publishes when it sees a tag, so a detection this much older than the frame on screen
+# means the tag is no longer in view (a stamp comparison, not a timer)
+TAG_MAX_AGE = 0.5  # s
 
 
 class BatteryIcon(QWidget):
@@ -209,6 +219,35 @@ def image_to_qimage(msg, max_width=960):
     return QImage(pixels.data, w, h, 3 * w, formats[msg.encoding]).copy()
 
 
+def stamp_seconds(stamp):
+    return stamp.sec + stamp.nanosec * 1e-9
+
+
+def rotate(q, v):
+    """Rotate vector v by the quaternion q (geometry_msgs Quaternion)."""
+    x, y, z, w = q.x, q.y, q.z, q.w
+    vx, vy, vz = v
+    # v + 2w (q x v) + 2 q x (q x v)
+    cx, cy, cz = y * vz - z * vy, z * vx - x * vz, x * vy - y * vx
+    ccx, ccy, ccz = y * cz - z * cy, z * cx - x * cz, x * cy - y * cx
+    return (vx + 2 * (w * cx + ccx), vy + 2 * (w * cy + ccy), vz + 2 * (w * cz + ccz))
+
+
+def tag_corners(pose, size, k):
+    """The 4 corners of a tag (pose in the camera's optical frame) in image pixels, using the camera
+    matrix k (CameraInfo.k). None if the tag is behind the camera."""
+    fx, cx, fy, cy = k[0], k[2], k[4], k[5]
+    h = size / 2
+    corners = []
+    for dx, dy in ((-h, h), (h, h), (h, -h), (-h, -h)):
+        rx, ry, rz = rotate(pose.orientation, (dx, dy, 0.0))
+        x, y, z = pose.position.x + rx, pose.position.y + ry, pose.position.z + rz
+        if z <= 0:
+            return None
+        corners.append((fx * x / z + cx, fy * y / z + cy))
+    return corners
+
+
 def compressed_to_qimage(msg, half_size=False):
     """sensor_msgs/CompressedImage (JPEG or PNG) to a QImage. Returns None if it doesn't decode.
     half_size decodes at half the width and height, much faster for a 1920x1080 frame."""
@@ -240,6 +279,9 @@ class CameraView(QWidget):
         self.latest = None      # newest message, not yet converted
         self.frame = None       # last converted QImage
         self.problem = None     # text to show if a frame can't be shown
+        self.frame_time = None  # stamp of the frame on screen, s
+        self.info = None        # CameraInfo for the tag overlay (wrist view only)
+        self.tags = None        # newest ArucoMarkers
         self.setMinimumSize(320, 240)
 
     def on_frame(self, msg):
@@ -253,6 +295,7 @@ class CameraView(QWidget):
                 self.problem = f"can't show this image ({getattr(self.latest, 'encoding', None) or self.latest.format})"
             else:
                 self.frame = image
+                self.frame_time = stamp_seconds(self.latest.header.stamp)
                 self.problem = None
             self.latest = None
 
@@ -269,6 +312,7 @@ class CameraView(QWidget):
             x = area.left() + (area.width() - size.width()) / 2
             y = area.top() + (area.height() - size.height()) / 2
             p.drawImage(QRectF(x, y, size.width(), size.height()), self.frame)
+            self.draw_tags(p, x, y, size.width())
         message = self.problem or (None if self.frame is not None else f"waiting for {self.topic}")
         if message:
             p.setPen(GRAY_TEXT)
@@ -278,6 +322,34 @@ class CameraView(QWidget):
         p.setPen(QColor("white"))
         p.setFont(QFont("Lato", 11, QFont.Bold))
         p.drawText(QRectF(14, 6, self.width() - 28, 22), Qt.AlignLeft | Qt.AlignVCenter, self.title)
+
+    def draw_tags(self, p, left, top, shown_width):
+        """Outline each tag from the newest detection, if it belongs to (about) the frame on screen."""
+        if self.tags is None or self.info is None or self.frame_time is None or not self.info.width:
+            return
+        if abs(self.frame_time - stamp_seconds(self.tags.header.stamp)) > TAG_MAX_AGE:
+            return
+        scale = shown_width / self.info.width  # camera pixels -> screen pixels
+        for tag_id, pose in zip(self.tags.marker_ids, self.tags.poses):
+            corners = tag_corners(pose, ARUCO_TAG_SIZE.get(tag_id, 0.05), self.info.k)
+            if corners is None:
+                continue
+            points = [QPointF(left + u * scale, top + v * scale) for u, v in corners]
+            p.setPen(QPen(QColor(TEAL), 3))
+            p.setBrush(Qt.NoBrush)
+            p.drawPolygon(*points)
+            # label above the tag: ID and straight-line distance from the camera
+            distance = math.sqrt(pose.position.x ** 2 + pose.position.y ** 2 + pose.position.z ** 2)
+            label = f"tag {tag_id} \u00b7 {distance:.2f} m"
+            top_y = min(pt.y() for pt in points)
+            mid_x = sum(pt.x() for pt in points) / 4
+            box = QRectF(mid_x - 60, top_y - 28, 120, 22)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(TEAL))
+            p.drawRoundedRect(box, 6, 6)
+            p.setPen(QColor("white"))
+            p.setFont(QFont("Lato", 9, QFont.Bold))
+            p.drawText(box, Qt.AlignCenter, label)
         p.setPen(GRAY_TEXT)
         p.setFont(QFont("Lato", 8))
         p.drawText(QRectF(14, self.height() - 24, self.width() - 28, 20), Qt.AlignLeft | Qt.AlignVCenter, self.topic)
@@ -294,6 +366,7 @@ class Dashboard(QWidget):
         wrist_topic = node.declare_parameter("wrist_topic", "/camera/camera/color/image_raw").value
         # Pi camera: camera_ros run with -r __ns:=/tb on the TurtleBot. Compressed, since it comes over WiFi
         tb_topic = node.declare_parameter("tb_topic", "/tb/camera/image_raw/compressed").value
+        wrist_info_topic = node.declare_parameter("wrist_info_topic", "/camera/camera/color/camera_info").value
         gui_dir = os.path.join(get_package_share_directory("battery_swap"), "gui")
 
         # mascot: one looping GIF per mood
@@ -364,6 +437,15 @@ class Dashboard(QWidget):
         # sensor-data QoS: keep only the newest frame, never wait on an old one
         node.create_subscription(wrist_type, wrist_topic, self.wrist_view.on_frame, qos_profile_sensor_data)
         node.create_subscription(tb_type, tb_topic, self.tb_view.on_frame, qos_profile_sensor_data)
+        node.create_subscription(CameraInfo, wrist_info_topic, self.on_wrist_info, qos_profile_sensor_data)
+        node.create_subscription(ArucoMarkers, "aruco_markers", self.on_tags, 10)
+
+    def on_wrist_info(self, msg):
+        self.wrist_view.info = msg
+
+    def on_tags(self, msg):
+        self.wrist_view.tags = msg
+        self.wrist_view.update()
 
     def set_mascot(self, name):
         if name == self.current_mascot:
