@@ -171,7 +171,7 @@ def nodes(context):
                      'velocity_scaling': 0.25,
                      'station_x': station_x,
                      'tray_slots': tray_slots,
-                     'tag_to_slots': [0.04, 0.135, -0.027, 0.135]},
+                     'tag_to_slots': [0.04, 0.13, -0.03, 0.13]},
                     MOVING_PARAMS if mode == 'moving' else {}],
     )
 
