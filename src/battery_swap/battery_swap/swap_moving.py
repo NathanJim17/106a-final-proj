@@ -100,6 +100,12 @@ class MovingSwap(BatterySwapNode):
         # ~8 s before the slot came in reach): the arm comes down to the hover over x track_x_min and waits there
         # (lined up in y), then follows the slot once it gets there. false: wait at the watch point until then.
         self.preposition = param('preposition', True).value
+        # Aim this many seconds of pass_speed ahead of the slot: the control loop always runs a little behind
+        self.servo_lead = param('servo_lead', 0.1).value
+        # Holding the charged pack, stay at the height the servoing started at (the watch point's) until the slot is
+        # in reach and the gripper is within this of it, so the pack can't hit the TurtleBot's other pack on the way
+        # (going back up if it gets more than twice this off before it's down)
+        self.descend_radius = param('descend_radius', 0.02).value
 
     # ------------------------------------------------------------------
     # The swap
@@ -209,6 +215,7 @@ class MovingSwap(BatterySwapNode):
         q_start, p_start = self.joint_positions(), None
         phase, lined_up_since, grip_future, grip_started = 'align', None, None, None
         lost_warned, last_log = False, 0.0
+        down = False  # came down from the start height to the hover (see descend_radius)
         t_prev = time.time()
         self.say('SWAPPING')
         self.get_logger().info(f'Tracking: {todo[0][0]} on slot {todo[0][1]}')
@@ -248,7 +255,7 @@ class MovingSwap(BatterySwapNode):
             elif lost_warned:
                 lost_warned = False
                 self.get_logger().info(f'ArUco tag {self.tag_id} back')
-            x_d, y_d = target[0], target[1]
+            x_d, y_d = target[0] + self.pass_speed * self.servo_lead, target[1]  # a little ahead (servo_lead)
             if x_d > self.track_x_max and not committed:
                 self.stop_arm()
                 self.get_logger().warn(f'The tray went past x {self.track_x_max:.2f} before the {kind}: '
@@ -268,8 +275,17 @@ class MovingSwap(BatterySwapNode):
                                        f'{np.round(p, 3).tolist()}')
 
             # The lab 7 workspace controller
-            # Slot not in reach yet: hold over track_x_min (lined up in y, at the hover), no feedforward
+            # Slot not in reach yet: hold over track_x_min (lined up in y), no feedforward
             approaching = x_d < self.track_x_min
+            # Holding the charged pack: stay up at the start height until the slot is in reach and right below
+            if kind == 'place' and phase == 'align':
+                off = math.hypot(max(x_d, self.track_x_min) - p[0], y_d - p[1])
+                if approaching or off > 2 * self.descend_radius:
+                    down = False
+                elif off < self.descend_radius:
+                    down = True
+                if not down:
+                    goal_z = max(goal_z, p_start[2])
             xi = error_twist(pose_matrix((max(x_d, self.track_x_min), y_d, goal_z), R_d), g)
             if xi_prev is None:
                 xi_prev = xi  # no derivative kick on the first cycle
@@ -298,6 +314,8 @@ class MovingSwap(BatterySwapNode):
             if time.time() - last_log > 1.0:
                 last_log = time.time()
                 waiting = f' (coming: waiting at x {self.track_x_min:.2f})' if approaching else ''
+                if kind == 'place' and phase == 'align' and not down:
+                    waiting += ', staying up until lined up'
                 self.get_logger().info(f'{kind} slot {slot} ({phase}{waiting}): {e_xy * 1000:.0f} mm off, '
                                        f'{e_z * 1000:+.0f} mm to go down/up, tray at x {x_d:.3f}, '
                                        f'fastest joint {np.abs(qd).max():.3f} rad/s, commands '
