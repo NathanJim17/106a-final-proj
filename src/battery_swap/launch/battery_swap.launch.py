@@ -63,6 +63,9 @@ MOVING_PARAMS = {
     # near the tag's line), 20 cm up the lane from the tag (35 would be out of reach that far out)
     'watch_yaw': -180.0, 'watch_y': 0.80, 'look_ahead': 0.20,
     'pass_speed': MOVING_PASS_SPEED,
+    # 12/10: follow the slot to x 0.28 (default 0.22): IK along the lab lane, tool down, 4 cm over the pack tops,
+    # still has the elbow bent (-0.48 rad, J condition 25) there; fully stretched around 0.35
+    'track_x_max': 0.28,
     # Servo through forward_velocity_controller, like lab 7's PID mode: the trajectory controller accepted the
     # servo's short trajectories but never moved the arm (12/10)
     'servo_command': 'velocity',
