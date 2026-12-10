@@ -4,8 +4,8 @@ like 0.05).
 READY above the station -> ARRIVING -> measure its speed from /odom -> plan one timed trajectory that rides
 along with the tray (charged pack in, dead pack out) -> SWAPPING, play it -> CLEAR, DONE -> dead pack into
 the rack. The UR's speed slider must be at 100%, or the timing slips.
-The camera corrects the plan: a second block_detector, set to the plate's height, reports the dead pack on
-/tray_cube_pose as it comes up the lane.
+The camera corrects the plan: the ArUco tag on the TurtleBot (+ tag_to_slots) says where its slots really are
+as it comes up the lane.
 """
 import math
 import time
@@ -35,13 +35,15 @@ class MovingSwap(BatterySwapNode):
         self.send_ahead = param('send_ahead', 0.25).value  # s: send the ride-along this early, stamped to start on time
         self.max_track_error = param('max_track_error', 0.01).value  # m: abort if odom strays from the prediction
         # The camera corrects odom's guess of the tray: while waiting, it looks look_ahead up the lane (where
-        # the TurtleBot comes from) and a block_detector set to the plate's height reports the dead pack on
-        # tray_pose_topic. Odom alone isn't enough: the robot's heading drifts and the packs can slide.
-        self.look_ahead = param('look_ahead', 0.35).value  # m up the lane from the station's tray
-        # Gripper turn while watching (deg): at 0 the camera is on the far side of the flange, over the tray's
-        # line, so the flange stays close to the arm
+        # the TurtleBot comes from) for the ArUco tag; tag + tag_to_slots = where the slots really are.
+        # Odom alone isn't enough: the robot's heading drifts.
+        self.look_ahead = param('look_ahead', 0.35).value  # m up the lane from the tag's spot at the station
+        # Gripper turn while watching (deg): at 0 the camera is on the far side of the flange
         self.watch_yaw = math.radians(param('watch_yaw', 0.0).value)
-        self.measure_timeout = param('measure_timeout', 8.0).value  # s to get a steady look at the dead pack
+        # Flange y while watching. Unset (nan): the camera right over the tag's line. Set it when that's out of
+        # reach (the lab: with the wrist at -180 the camera is 13 cm nearer the arm than the gripper)
+        self.watch_y = param('watch_y', float('nan')).value
+        self.measure_timeout = param('measure_timeout', 8.0).value  # s to get a steady look at the tag
         self.max_reach_x = param('max_reach_x', 0.25).value  # base_link x the arm can still follow the tray to
         self.tray_offset = (0.0, 0.0, 0.0)  # measured tray minus odom's guess (x, y, top)
 
@@ -84,8 +86,8 @@ class MovingSwap(BatterySwapNode):
 
         empty = self.tray.index('empty')
         full = 1 - empty
-        self.stage = 'looking at the dead pack with the camera (/tray_cube_pose)'
-        if not self.measure_tray(motion, full):
+        self.stage = f'looking at the TurtleBot\'s ArUco tag {self.tag_id} with the camera'
+        if not self.measure_tray(motion):
             return self.put_back(bay)
 
         # 3) Plan the whole ride-along, then check the prediction still holds just before starting
@@ -157,36 +159,47 @@ class MovingSwap(BatterySwapNode):
 
     def moving_watch_point(self):
         """Flange spot to wait at in moving mode, holding the charged pack: high over the lane, with the
-        camera look_ahead up the lane from the station's tray so it sees the dead pack coming. Turned to
-        watch_yaw; the ride-along turns the wrist to tray_grip_yaw on its way onto the tray."""
-        xs, ys, tops = zip(*self.tray_slots)
+        camera look_ahead up the lane from where the tag is at the station, so it sees the tag coming. y: watch_y,
+        or the camera over the tag's line. Turned to watch_yaw; the ride-along turns the wrist to tray_grip_yaw
+        on its way onto the tray."""
+        tops = [top for _, _, top in self.tray_slots]
+        # Where the tag is when the TurtleBot is at station_x: each slot minus its tag_to_slots offset
+        tags = [(x - dx, y - dy) for (dx, dy), (x, y, _) in zip(self.tag_to_slots, self.tray_slots)]
+        tag_x = sum(t[0] for t in tags) / len(tags)
+        tag_y = sum(t[1] for t in tags) / len(tags)
         cx, cy = self.camera_offset_now(self.watch_yaw)
-        return (sum(xs) / len(xs) - self.look_ahead - cx, sum(ys) / len(ys) - cy,
-                max(tops) + 2 * self.hover + self.fingertip_length)
+        y = tag_y - cy if math.isnan(self.watch_y) else self.watch_y
+        return (tag_x - self.look_ahead - cx, y, max(tops) + 2 * self.hover + self.fingertip_length)
 
-    def measure_tray(self, motion, slot):
-        """Correct odom's guess of the tray with the camera. Each /tray_cube_pose reading (the dead pack in
-        `slot`) is compared with where odom says that slot was when the camera saw it; 5 readings in a
-        row that agree within 5 mm set self.tray_offset. False if that doesn't happen in time."""
+    def measure_tray(self, motion):
+        """Correct odom's guess of the tray with the ArUco tag. Each new tag reading + tag_to_slots says where
+        the slots were when the camera took that image; compared with where odom says they were then. 5 readings
+        in a row that agree within 5 mm set self.tray_offset (x, y: the pack tops stay tray_slots z). False if
+        that doesn't happen in time."""
         self.tray_offset = (0.0, 0.0, 0.0)
-        self.tray_seen = []
+        offsets = []
+        newest = self.now()  # only images from now on (TF keeps the last reading when the tag is out of view)
         deadline = time.time() + self.measure_timeout
         while time.time() < deadline and rclpy.ok():
-            offsets = []
-            for t, x, y, top in self.tray_seen:
-                sx, sy, stop = self.slots_at(t, motion)[slot]
-                offsets.append((x - sx, y - sy, top - stop))
-            if len(offsets) >= 5:
+            tag = self.tag_transform(self.tag_id)
+            # Stamped with the image's time (the camera is on this computer, so its clock matches ours)
+            t = None if tag is None else rclpy.time.Time.from_msg(tag.header.stamp).nanoseconds * 1e-9
+            if t is not None and t > newest:
+                newest = t
+                tx, ty = tag.transform.translation.x, tag.transform.translation.y
+                guess = self.slots_at(t, motion)
+                offsets.append(np.mean([(tx + dx - gx, ty + dy - gy)
+                                        for (dx, dy), (gx, gy, _) in zip(self.tag_to_slots, guess)], axis=0))
                 last = np.array(offsets[-5:])
-                if np.ptp(last[:, :2], axis=0).max() < 0.005:
-                    dx, dy, dz = (float(v) for v in last.mean(axis=0))
-                    self.get_logger().info(f'Camera: dead pack is {dx * 1000:+.0f} mm along the lane, '
-                                           f'{dy * 1000:+.0f} mm across, {dz * 1000:+.0f} mm up from odom\'s guess')
-                    self.tray_offset = (dx, dy, dz)
+                if len(last) == 5 and np.ptp(last, axis=0).max() < 0.005:
+                    dx, dy = (float(v) for v in last.mean(axis=0))
+                    self.get_logger().info(f'Camera: the tray is {dx * 1000:+.0f} mm along the lane, '
+                                           f'{dy * 1000:+.0f} mm across from odom\'s guess (tag {self.tag_id})')
+                    self.tray_offset = (dx, dy, 0.0)
                     return True
-            time.sleep(0.05)
-        self.get_logger().error(f'No steady look at the dead pack within {self.measure_timeout:.0f} s. Is the '
-                                'tray block_detector running (remapped to /tray_cube_pose, max_size 0.12)?')
+            time.sleep(0.02)
+        self.get_logger().error(f'No steady look at ArUco tag {self.tag_id} within {self.measure_timeout:.0f} s: '
+                                'is it in view from the watch point (look_ahead, watch_y)?')
         return False
 
     def slots_at(self, t, motion):

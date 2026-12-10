@@ -41,7 +41,7 @@ HOME = [4.7296, -1.8401, -1.4291, -1.4021, 1.5817, -3.1329]
 # Gripper: the Hand-E's single actuator takes 0 (fully open) to 255 (fully closed)
 GRIPPER_ACTUATOR = "gripper_fingers_actuator"
 GRIPPER_OPEN = 0.0
-TAG_ID = 4  # same as battery_swap's tag_id (the real tag: DICT_5X5_250 id 4)
+TAG_ID = 2  # same as battery_swap's tag_id (the real tag: DICT_5X5_250 id 2)
 GRIPPER_CLOSED = 255.0
 GRIPPER_SETTLE_SEC = 1.0  # how long the fingers take to finish moving
 

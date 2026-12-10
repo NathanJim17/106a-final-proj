@@ -23,12 +23,8 @@ class TwoSlotSwap(BatterySwapNode):
     def __init__(self):
         super().__init__()
         param = self.declare_parameter
-        # ---- ArUco tag on the TurtleBot: slot = tag position + offset (base_link x, y). Measure in lab ----
-        # Defaults = the sim: slot 0 is 43 mm ahead of the tag and slot 1 27 mm behind it, both 130 mm farther
-        # from the arm
+        # ArUco tag on the TurtleBot: slot = tag position + tag_to_slots (station.py)
         self.use_aruco = param('use_aruco', True).value
-        offsets = param('tag_to_slots', [0.043, 0.13, -0.027, 0.13]).value
-        self.tag_to_slots = [offsets[i:i + 2] for i in range(0, len(offsets), 2)]
 
     def swap(self):
         """One stop-mode swap. True once the TurtleBot has its charged pack."""

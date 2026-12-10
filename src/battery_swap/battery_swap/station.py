@@ -24,7 +24,6 @@ from tf2_ros import Buffer, TransformListener
 from control_msgs.action import FollowJointTrajectory
 from controller_manager_msgs.srv import SwitchController
 from nav_msgs.msg import Odometry
-from geometry_msgs.msg import PointStamped
 from sensor_msgs.msg import JointState
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
@@ -59,6 +58,11 @@ class BatterySwapNode(Node):
         # ---- ArUco tag on the TurtleBot (its id; the camera's node publishes TF ar_marker_<id>) ----
         # DICT_5X5_250 id 2, 55 mm, flat on the robot's top deck on the arm side
         self.tag_id = param('tag_id', 2).value
+        # Tag to each tray slot: slot = tag position + offset (base_link dx, dy per slot). Both modes use it.
+        # Defaults = the sim: slot 0 is 43 mm ahead of the tag and slot 1 27 mm behind it, both 130 mm farther
+        # from the arm
+        offsets = param('tag_to_slots', [0.043, 0.13, -0.027, 0.13]).value
+        self.tag_to_slots = [offsets[i:i + 2] for i in range(0, len(offsets), 2)]
 
         # ---- Gripper and motion ----
         self.fingertip_length = param('fingertip_length', 0.157).value  # flange -> fingertips (Robotiq Hand-E)
@@ -82,11 +86,8 @@ class BatterySwapNode(Node):
         self.tray_grip_yaw = math.radians(param('tray_grip_yaw', -180.0).value)
         self.swap_mode = param('swap_mode', 'two_slot').value  # 'two_slot' or 'moving' (see main.py)
 
-        # ---- Camera on the wrist: block_detector readings of the pack on the TurtleBot ----
+        # ---- Camera on the wrist ----
         self.camera_offset = list(param('camera_offset', [0.025, 0.13]).value)  # camera vs flange, base_link, grip_yaw 0
-        self.tray_seen = []  # moving mode: (camera time, x, y, top) of the pack on the TurtleBot, newest last
-        self.create_subscription(PointStamped, param('tray_pose_topic', '/tray_cube_pose').value,
-                                 self.robot_pack_callback, 10)
 
         # ---- State shared with the callbacks ----
         self.joint_state = None
@@ -123,11 +124,6 @@ class BatterySwapNode(Node):
         # Only keep the arm's, or we'd plan from the wheels.
         if 'shoulder_pan_joint' in msg.name:
             self.joint_state = msg
-
-    def robot_pack_callback(self, msg: PointStamped):
-        # When the camera took it (the camera is on this computer, so its clock matches ours)
-        t = rclpy.time.Time.from_msg(msg.header.stamp).nanoseconds * 1e-9 or self.now()
-        self.tray_seen = (self.tray_seen + [(t, msg.point.x, msg.point.y, msg.point.z)])[-30:]
 
     def odom_callback(self, msg: Odometry):
         self.odom_x = msg.pose.pose.position.x

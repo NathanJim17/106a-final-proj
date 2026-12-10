@@ -8,8 +8,8 @@ way first, and bring up the TurtleBot).
   ros2 launch battery_swap battery_swap.launch.py mode:=rack_test       # no TurtleBot: pick from the rack, put back
 
 Starts the RealSense, the camera TF, MoveIt, the lab obstacles, the ArUco tag finder, the station and
-(turtlebot:=true) the TurtleBot's virtual_battery + amr_driver. In moving mode also a block_detector
-looking at the TurtleBot's plate for the dead pack (/tray_cube_pose). Then trigger a swap:
+(turtlebot:=true) the TurtleBot's virtual_battery + amr_driver. Both modes find the TurtleBot's slots from
+its ArUco tag. Then trigger a swap:
   ros2 service call /drain_battery std_srvs/srv/Trigger
 """
 import os
@@ -46,14 +46,15 @@ LAB_TRAY_SLOTS = [0.028, 0.80, 0.02, -0.042, 0.80, 0.02]
 # the 0.65 it stopped at, so it's under where the arm waits. The driver and the station both get it.
 LAB_STATION_X = 0.95
 
-# Moving mode (12/9): the TurtleBot doesn't stop and the tag isn't used, so tray_slots are the REAL slots (with
-# the robot at station_x), and the camera (tray_detector) corrects them. station_x is where the tray is halfway
-# through the ~7 s ride-along, which covers about +-18 cm: 0.78 keeps the slots near base_link x 0 there and the
-# robot short of the lane end (1.1). Slots: tag 2 measured at (0.08, 0.707) with the robot at 0.95, plus the
-# stop-mode offsets, moved 17 cm back for 0.78, and y 1.2 cm nearer the arm so the gripper clears the computer
-# box (stop mode reaches the real slots, so they are no farther). Estimates: the camera corrects them every pass.
-MOVING_STATION_X = 0.78
-MOVING_TRAY_SLOTS = [0.045, 0.82, 0.03, -0.035, 0.83, 0.03]
+# Moving mode (12/9): the TurtleBot doesn't stop. tray_slots are the REAL slots with the robot at station_x (odom's
+# guess), and the tag corrects them as it comes. station_x is where the tray is halfway through the ~7 s ride-along,
+# which covers about +-18 cm: 0.85 keeps the slots near base_link x 0 there and the robot short of the lane end
+# (1.1). Slots: tag 2 measured at (0.08, 0.707) with the robot at 0.95, plus tag_to_slots, 10 cm back for 0.85.
+MOVING_STATION_X = 0.85
+MOVING_TRAY_SLOTS = [0.025, 0.842, 0.02, -0.04, 0.842, 0.02]
+# Waiting for it, like stop mode: wrist at -180 (camera toward the arm), gripper at y 0.80 (camera at 0.67, near the
+# tag's line), 20 cm up the lane from the tag (35 would be out of reach that far out)
+MOVING_WATCH = {'watch_yaw': -180.0, 'watch_y': 0.80, 'look_ahead': 0.20}
 
 # What the TurtleBot does at the station in each mode
 DRIVER = {
@@ -126,32 +127,14 @@ def nodes(context):
                      # Over the TurtleBot the wrist is at the default -180 (camera toward the arm): at 0 the
                      # camera mount ran into the computer box and IK failed (12/9)
                      'velocity_scaling': 1.0,  # 12/9: the joints' full speed (default 0.3)
-                     'station_x': LAB_STATION_X,
-                     'tray_slots': LAB_TRAY_SLOTS,
-                     'tag_to_slots': [0.045, 0.135, -0.02, 0.135]}],
+                     'station_x': station_x,
+                     'tray_slots': tray_slots,
+                     'tag_to_slots': [0.045, 0.135, -0.02, 0.135]},
+                    MOVING_WATCH if mode == 'moving' else {}],
     )
 
     actions = [realsense_launch, tf_node, moveit_launch, planning_scene_obstacles_node, aruco_node,
                battery_swap_node]
-
-    if mode == 'moving':
-        # The dead pack on the TurtleBot's plate, for the camera correction: block_detector with the plate as
-        # its "table" (lab: pack tops at z 0.03, so the plate is at about -0.002) and the lane as its search area,
-        # on /tray_cube_pose. Estimates: check /tray_cube_pose against the real pack in lab.
-        actions.append(Node(
-            package='perception',
-            executable='block_detector',
-            name='tray_detector',
-            output='screen',
-            parameters=[{
-                'camera_frame': LaunchConfiguration('camera_frame'),
-                'table_z': -0.002,  # plate top: pack tops (0.03) minus a pack (0.032)
-                'y_range': [0.60, 0.95],  # the packs lie across the robot, about y 0.79 to 0.89
-                'max_height': 0.05,
-                'max_size': 0.12,  # a pack is 101.6 mm long
-            }],
-            remappings=[('/cube_pose', '/tray_cube_pose')],
-        ))
 
     if turtlebot and DRIVER[mode] is not None:
         # The TurtleBot side, run from this computer (it drives the TurtleBot over the network)
