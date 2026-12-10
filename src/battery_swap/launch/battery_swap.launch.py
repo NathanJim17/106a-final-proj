@@ -147,7 +147,10 @@ def nodes(context):
         parameters=[{'swap_mode': mode, 'gripper_starts_closed': gripper_closed, 'rack_bays': LAB_RACK_BAYS,
                      # Over the TurtleBot the wrist is at the default -180 (camera toward the arm): at 0 the
                      # camera mount ran into the computer box and IK failed (12/9)
-                     'velocity_scaling': 1.0,  # 12/9: the joints' full speed (default 0.3)
+                     # 12/10: 0.2 of the joints' full speed for MoveIt's moves (straight lines too). 1.0 was fine
+                     # with the pendant's speed slider at ~20%; at 100% (for the servoing) it was too fast to pick
+                     # up a pack. The visual servoing has its own limits (servo_max_speed, servo_max_joint_speed)
+                     'velocity_scaling': 0.2,
                      'station_x': station_x,
                      'tray_slots': tray_slots,
                      'tag_to_slots': [0.045, 0.135, -0.02, 0.135]},

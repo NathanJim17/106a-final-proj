@@ -282,7 +282,20 @@ class BatterySwapNode(Node):
         if traj is None:
             self.get_logger().error(f'No straight line to ({x:.3f}, {y:.3f}, {z:.3f}): blocked or out of reach')
             return False
-        return self.execute(traj)
+        return self.execute(self.slow_down(traj, self.velocity_scaling))
+
+    @staticmethod
+    def slow_down(traj, scale):
+        """The same path at `scale` of its speed (MoveIt times straight lines at full speed): times / scale,
+        velocities * scale, accelerations * scale^2."""
+        if not 0.0 < scale < 1.0:
+            return traj
+        for p in traj.points:
+            t = (p.time_from_start.sec + p.time_from_start.nanosec * 1e-9) / scale
+            p.time_from_start.sec, p.time_from_start.nanosec = int(t), int((t % 1.0) * 1e9)
+            p.velocities = [v * scale for v in p.velocities]
+            p.accelerations = [a * scale * scale for a in p.accelerations]
+        return traj
 
     def go_tuck(self):
         tuck = JointState(name=JOINTS, position=TUCK)
