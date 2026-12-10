@@ -53,6 +53,9 @@ class AmrDriver(Node):
         self.approach = self.declare_parameter("approach", 0.5).value          # m of run-up before the station
         self.cruise_speed = self.declare_parameter("cruise_speed", 0.15).value  # m/s
         self.pass_speed = self.declare_parameter("pass_speed", 0.15).value      # m/s through the station
+        # During a pass, keep cruise_speed until this x, then slow to pass_speed (12/10). The default (-inf)
+        # slows down for the whole pass, as before
+        self.slow_down_x = self.declare_parameter("slow_down_x", -math.inf).value  # m
         self.stop_at_station = self.declare_parameter("stop_at_station", False).value
         self.low_battery = self.declare_parameter("low_battery", 0.2).value     # 0-1, like BatteryState
         self.verdict_timeout = self.declare_parameter("verdict_timeout", 10.0).value  # s after a pass
@@ -78,6 +81,7 @@ class AmrDriver(Node):
 
         self.last_request = None     # when REQUEST was last sent (to send it once a second)
         self.announced_stop = False  # STOPPED already sent this pass (stop mode)
+        self.slowed = False          # already slowed to pass_speed this pass
 
         self.cmd_publisher = self.create_publisher(Twist, "cmd_vel", 10)
         self.request_publisher = self.create_publisher(String, "swap_request", 10)
@@ -184,6 +188,7 @@ class AmrDriver(Node):
                 self.released = False
                 self.got_verdict = False
                 self.announced_stop = False
+                self.slowed = False
                 self.request("ARRIVING")  # tell the arm we're coming
                 self.set_state("PASS")
                 return  # PASS takes over on the next tick
@@ -213,7 +218,13 @@ class AmrDriver(Node):
                 return
 
             # Pass-through mode (or released in stop mode): drive through at a steady,
-            # known speed so the arm can predict where the tray will be
+            # known speed so the arm can predict where the tray will be. Until slow_down_x: cruise_speed
+            if x < self.slow_down_x:
+                self.drive(self.cruise_speed)
+                return
+            if not self.slowed:
+                self.get_logger().info(f"Slowing to the pass speed at x {x:.2f}")
+                self.slowed = True
             self.drive(self.pass_speed)
 
 

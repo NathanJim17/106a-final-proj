@@ -58,11 +58,17 @@ MOVING_TRAY_SLOTS = [0.025, 0.842, 0.02, -0.04, 0.842, 0.02]
 # lining up, lowering, letting go, over, lowering, grabbing and lifting take ~9 s, so the tray moves ~27 cm, inside
 # the arm's reach window (track_x_min..track_x_max, 37 cm). 12/10: 5 cm/s (3 worked, 6 too fast)
 MOVING_PASS_SPEED = 0.05
+# Where the arm starts following a slot (base_link x); below it the slot is out of reach
+MOVING_TRACK_X_MIN = -0.20
+# 12/10: the TurtleBot keeps its cruise speed through the run-up and slows to pass_speed 10 cm before the first
+# slot gets to track_x_min. A slot is at (its tray_slots x) + (odom x - station_x), so that's at odom x 0.525
+MOVING_SLOW_DOWN_X = MOVING_STATION_X + MOVING_TRACK_X_MIN - max(MOVING_TRAY_SLOTS[0::3]) - 0.10
 MOVING_PARAMS = {
     # Waiting for it, like stop mode: wrist at -180 (camera toward the arm), gripper at y 0.80 (camera at 0.67,
     # near the tag's line), 20 cm up the lane from the tag (35 would be out of reach that far out)
     'watch_yaw': -180.0, 'watch_y': 0.80, 'look_ahead': 0.20,
     'pass_speed': MOVING_PASS_SPEED,
+    'track_x_min': MOVING_TRACK_X_MIN,
     # 12/10: follow the slot to x 0.28 (default 0.22): IK along the lab lane, tool down, 4 cm over the pack tops,
     # still has the elbow bent (-0.48 rad, J condition 25) there; fully stretched around 0.35
     'track_x_max': 0.28,
@@ -74,7 +80,8 @@ MOVING_PARAMS = {
 # What the TurtleBot does at the station in each mode
 DRIVER = {
     'two_slot': {'stop_at_station': True},  # stops at the arm
-    'moving': {'pass_speed': MOVING_PASS_SPEED},  # drives through slowly while the arm follows the tag
+    'moving': {'pass_speed': MOVING_PASS_SPEED,  # drives through slowly while the arm follows the tag
+               'slow_down_x': MOVING_SLOW_DOWN_X},
     'rack_test': None,  # no TurtleBot: the arm picks the charged pack from the rack and puts it back
 }
 
