@@ -23,6 +23,7 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>perception</exec_depend>
   <exec_depend>planning</exec_depend>
+  <exec_depend>python3-pyqt5</exec_depend>
   <exec_depend>realsense2_camera</exec_depend>
   <exec_depend>ros2_aruco</exec_depend>
   <exec_depend>ur_moveit_config</exec_depend>
