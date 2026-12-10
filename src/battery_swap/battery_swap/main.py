@@ -10,6 +10,7 @@ What they share (parameters, pick/place, arm moves, gripper) is in station.py.
 """
 import rclpy
 from rclpy.node import Node
+from rclpy.signals import SignalHandlerOptions
 
 from battery_swap.station import run_node
 from battery_swap.swap_moving import MovingSwap
@@ -20,7 +21,8 @@ MODES = {'two_slot': TwoSlotSwap, 'moving': MovingSwap, 'rack_test': RackTest}
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    # No rclpy signal handlers: Ctrl-C must leave ROS working long enough to stop the arm (run_node)
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     # Read swap_mode first, to know which node to build
     reader = Node('battery_swap')
     mode = reader.declare_parameter('swap_mode', 'two_slot').value

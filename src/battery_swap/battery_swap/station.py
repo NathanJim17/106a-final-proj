@@ -11,6 +11,7 @@ bay empty, the TurtleBot's pack in slot 0 (or set rack_state / tray_state to mat
 """
 import math
 import queue
+import signal
 import threading
 import time
 
@@ -98,6 +99,8 @@ class BatterySwapNode(Node):
         self.held_depth = self.grasp_depth  # how deep the pack in the gripper was grabbed
         self.inbox = queue.Queue()  # TurtleBot messages; run() takes them out one at a time
         self.stage = ''  # what the swap is doing right now (named in the log if it fails)
+        self.stopping = False  # Ctrl-C / launch exit: send the arm nothing new (see safe_stop)
+        self.active_goal = None  # the trajectory the arm is executing now (cancelled on exit)
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -307,6 +310,8 @@ class BatterySwapNode(Node):
 
     def execute(self, joint_traj):
         """Send a trajectory to the controller and wait until it finishes."""
+        if self.stopping:
+            return False
         if not self.exec_ac.wait_for_server(timeout_sec=5.0):
             self.get_logger().error('Controller action server not available')
             return False
@@ -316,7 +321,12 @@ class BatterySwapNode(Node):
         if handle is None or not handle.accepted:
             self.get_logger().error('Trajectory goal rejected')
             return False
+        self.active_goal = handle
+        if self.stopping:  # Ctrl-C came while it was being sent
+            handle.cancel_goal_async()
+            return False
         result = self.wait_for(handle.get_result_async(), timeout=60.0)
+        self.active_goal = None
         if result is None or result.result.error_code != FollowJointTrajectory.Result.SUCCESSFUL:
             self.get_logger().error('Trajectory execution failed')
             return False
@@ -383,19 +393,49 @@ class BatterySwapNode(Node):
             self.get_logger().warn('Could not switch to scaled_joint_trajectory_controller')
 
 
+    def safe_stop(self):
+        """Ctrl-C / launch exit: leave the arm still. Sends what's needed and returns the futures to wait for
+        (run_node spins until they're done). Here: cancel the trajectory the arm is executing (the controller would
+        otherwise finish it with nobody watching); the moving swap also zeroes the velocity controller."""
+        self.stopping = True
+        handle = self.active_goal
+        return [] if handle is None else [handle.cancel_goal_async()]
+
+
+def stop_on_sigterm():
+    """SIGTERM (what launch sends if SIGINT didn't stop a node in time) -> KeyboardInterrupt, so the stopping
+    code runs instead of the process just ending."""
+    def handler(signum, frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, handler)
+
+
 def run_node(node):
-    """Spin `node` and run its swap loop in a thread until Ctrl-C."""
+    """Spin `node` and run its swap loop in a thread until Ctrl-C, then leave the arm still (safe_stop).
+    rclpy must be started with signal_handler_options=SignalHandlerOptions.NO (main.py), so Ctrl-C reaches us
+    as a KeyboardInterrupt while ROS still works, and the stop commands can still go out."""
     # The swap runs in its own thread because each move blocks for seconds; spinning here keeps
     # joint states, TF, /swap_request and the action/service replies coming in meanwhile.
     # Its own executor, because IKPlanner spins itself on rclpy's global one while it waits.
     executor = SingleThreadedExecutor()
     executor.add_node(node)
     threading.Thread(target=node.run, daemon=True).start()
+    stop_on_sigterm()
     try:
-        executor.spin()
+        while rclpy.ok():
+            executor.spin_once(timeout_sec=0.1)  # short waits, so Ctrl-C is handled right away
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
+        if rclpy.ok():
+            node.get_logger().warn('Stopping: leaving the arm still')
+            try:
+                deadline = time.time() + 3.0
+                for future in node.safe_stop():
+                    executor.spin_until_future_complete(future, timeout_sec=max(0.0, deadline - time.time()))
+                time.sleep(0.2)  # let the last messages go out
+            except (Exception, KeyboardInterrupt) as ex:  # a second Ctrl-C, or ROS going down under us
+                node.get_logger().error(f'Could not finish stopping the arm: {ex}')
         node.ik_planner.destroy_node()
         node.destroy_node()
         rclpy.try_shutdown()

@@ -26,10 +26,13 @@ Talks only to /cmd_vel, /odom, /swap_battery, /swap_request and /swap_status, so
 same in sim and on the real TurtleBot.
 """
 import math
+import signal
+import time
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.signals import SignalHandlerOptions
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import BatteryState
@@ -212,15 +215,26 @@ class AmrDriver(Node):
 
 
 def main():
-    rclpy.init()
+    # No rclpy signal handlers: with them, Ctrl-C shuts ROS down before the stop below can be sent, and the
+    # TurtleBot keeps driving at its last /cmd_vel
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+
+    def on_sigterm(signum, frame):  # what launch sends if SIGINT didn't stop us in time
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, on_sigterm)
+
     node = AmrDriver()
     try:
-        rclpy.spin(node)
+        while rclpy.ok():
+            rclpy.spin_once(node, timeout_sec=0.1)  # short waits, so Ctrl-C is handled right away
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         if rclpy.ok():
-            node.stop()  # leave the robot stopped, not coasting at its last speed
+            node.get_logger().warn('Stopping: zero velocity to the TurtleBot')
+            for _ in range(5):  # a few times, in case one is lost
+                node.stop()  # leave the robot stopped, not coasting at its last speed
+                time.sleep(0.05)
         node.destroy_node()
         rclpy.try_shutdown()
 

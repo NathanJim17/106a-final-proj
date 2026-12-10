@@ -482,6 +482,21 @@ class MovingSwap(BatterySwapNode):
         self.get_logger().info(f'Switched to {req.activate_controllers[0]}')
         return True
 
+    def safe_stop(self):
+        """Ctrl-C / launch exit: zero the velocity controller (it would keep the last speed forever) and give the
+        arm back to the trajectory controller, which holds it where it is; plus the base class's."""
+        futures = super().safe_stop()
+        for _ in range(3):
+            self.velocity_pub.publish(Float64MultiArray(data=[0.0] * 6))
+        if self.velocity_active and self.switch_cli.service_is_ready():
+            req = SwitchController.Request()
+            req.activate_controllers = ['scaled_joint_trajectory_controller']
+            req.deactivate_controllers = ['forward_velocity_controller']
+            req.strictness = SwitchController.Request.STRICT
+            req.activate_asap = True
+            futures.append(self.switch_cli.call_async(req))
+        return futures
+
     def wait_until_still(self):
         """Wait (settle_timeout at most) until /joint_states says the arm has stopped."""
         start = time.time()
@@ -499,6 +514,8 @@ class MovingSwap(BatterySwapNode):
         """Run the joints at qd. velocity: straight to forward_velocity_controller. trajectory: for servo_horizon s,
         then slowing to a stop over another servo_horizon (the next cycle replaces it well before then), counting
         what the controller accepts and rejects."""
+        if self.stopping:
+            return
         if self.servo_command == 'velocity':
             self.servo_sent += 1
             self.velocity_pub.publish(Float64MultiArray(data=qd.tolist()))
