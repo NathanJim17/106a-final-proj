@@ -4,19 +4,24 @@ Block 1: the battery panel. It shows the dummy pack's level from /swap_battery a
 icon, a percentage, and the Apple mascot. The Drain button calls /drain_battery.
 Block 2: the swap stepper. It follows the handshake on /swap_request and /swap_status and
 lights up each of the 7 steps as its message arrives.
+Block 3: the camera panels. The UR7e wrist RealSense (raw image) and the TurtleBot's Pi camera
+(compressed, since it comes over WiFi).
 """
 import os
 import sys
 
+import cv2
+import numpy as np
 import rclpy
 from ament_index_python.packages import get_package_share_directory
 from rclpy.node import Node
-from sensor_msgs.msg import BatteryState
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import BatteryState, CompressedImage, Image
 from std_msgs.msg import String
 from std_srvs.srv import Trigger
 from PyQt5.QtCore import QPointF, QRectF, Qt, QTimer
-from PyQt5.QtGui import QColor, QFont, QLinearGradient, QMovie, QPainter, QPen
-from PyQt5.QtWidgets import QApplication, QGridLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PyQt5.QtGui import QColor, QFont, QImage, QLinearGradient, QMovie, QPainter, QPen
+from PyQt5.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 INK = QColor("#1B2430")
 MUTED = "#6C757D"
@@ -189,11 +194,106 @@ class Stepper(QWidget):
             p.drawText(QRectF(box.left(), box.top() + 36, col, 32), Qt.AlignHCenter | Qt.AlignTop, desc)
 
 
+def image_to_qimage(msg, max_width=960):
+    """sensor_msgs/Image (rgb8 or bgr8) to a QImage, at most max_width wide. Returns None for other
+    encodings. Shrinking by skipping pixels is far cheaper than letting Qt scale a 1920x1080 frame."""
+    formats = {"rgb8": QImage.Format_RGB888, "bgr8": QImage.Format_BGR888}
+    if msg.encoding not in formats:
+        return None
+    rows = np.frombuffer(msg.data, np.uint8).reshape(msg.height, msg.step)
+    pixels = rows[:, :msg.width * 3].reshape(msg.height, msg.width, 3)
+    k = -(-msg.width // max_width)  # keep every k-th pixel (ceil division)
+    pixels = np.ascontiguousarray(pixels[::k, ::k])
+    h, w, _ = pixels.shape
+    # .copy() so the QImage owns its pixels after the array is gone
+    return QImage(pixels.data, w, h, 3 * w, formats[msg.encoding]).copy()
+
+
+def compressed_to_qimage(msg, half_size=False):
+    """sensor_msgs/CompressedImage (JPEG or PNG) to a QImage. Returns None if it doesn't decode.
+    half_size decodes at half the width and height, much faster for a 1920x1080 frame."""
+    flag = cv2.IMREAD_REDUCED_COLOR_2 if half_size else cv2.IMREAD_COLOR
+    bgr = cv2.imdecode(np.frombuffer(msg.data, np.uint8), flag)
+    if bgr is None:
+        return None
+    h, w, _ = bgr.shape
+    return QImage(bgr.data, w, h, 3 * w, QImage.Format_BGR888).copy()
+
+
+def camera_topic(topic, half_size):
+    """Message type and converter for a camera topic: compressed if the name ends in /compressed."""
+    if topic.endswith("/compressed"):
+        return CompressedImage, lambda msg: compressed_to_qimage(msg, half_size)
+    return Image, image_to_qimage
+
+
+class CameraView(QWidget):
+    """One camera feed: title on top, the newest frame scaled to fit, the topic underneath.
+    Only the newest message is kept, and it's converted when Qt paints, so frames that
+    arrive faster than the screen redraws are skipped instead of piling up."""
+
+    def __init__(self, title, topic, convert):
+        super().__init__()
+        self.title = title
+        self.topic = topic
+        self.convert = convert  # image_to_qimage or compressed_to_qimage
+        self.latest = None      # newest message, not yet converted
+        self.frame = None       # last converted QImage
+        self.problem = None     # text to show if a frame can't be shown
+        self.setMinimumSize(320, 240)
+
+    def on_frame(self, msg):
+        self.latest = msg
+        self.update()  # ask Qt to repaint
+
+    def paintEvent(self, event):
+        if self.latest is not None:
+            image = self.convert(self.latest)
+            if image is None:
+                self.problem = f"can't show this image ({getattr(self.latest, 'encoding', None) or self.latest.format})"
+            else:
+                self.frame = image
+                self.problem = None
+            self.latest = None
+
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
+        p.setPen(Qt.NoPen)
+        p.setBrush(INK)
+        p.drawRoundedRect(QRectF(self.rect()), 12, 12)
+
+        area = QRectF(self.rect()).adjusted(8, 32, -8, -26)
+        if self.frame is not None:
+            size = self.frame.size().scaled(int(area.width()), int(area.height()), Qt.KeepAspectRatio)
+            x = area.left() + (area.width() - size.width()) / 2
+            y = area.top() + (area.height() - size.height()) / 2
+            p.drawImage(QRectF(x, y, size.width(), size.height()), self.frame)
+        message = self.problem or (None if self.frame is not None else f"waiting for {self.topic}")
+        if message:
+            p.setPen(GRAY_TEXT)
+            p.setFont(QFont("Lato", 11))
+            p.drawText(area, Qt.AlignCenter, message)
+
+        p.setPen(QColor("white"))
+        p.setFont(QFont("Lato", 11, QFont.Bold))
+        p.drawText(QRectF(14, 6, self.width() - 28, 22), Qt.AlignLeft | Qt.AlignVCenter, self.title)
+        p.setPen(GRAY_TEXT)
+        p.setFont(QFont("Lato", 8))
+        p.drawText(QRectF(14, self.height() - 24, self.width() - 28, 20), Qt.AlignLeft | Qt.AlignVCenter, self.topic)
+
+
 class Dashboard(QWidget):
     def __init__(self, node):
         super().__init__()
         self.node = node
         self.low_level = node.declare_parameter("low_level", 20.0).value  # same default as virtual_battery
+        # Raw by default. rclpy only unpacks ~5 of the RealSense's 1920x1080 raw frames a second; with
+        # ros-humble-compressed-image-transport installed, wrist_topic:=/camera/camera/color/image_raw/compressed
+        # gets ~25
+        wrist_topic = node.declare_parameter("wrist_topic", "/camera/camera/color/image_raw").value
+        # Pi camera: camera_ros run with -r __ns:=/tb on the TurtleBot. Compressed, since it comes over WiFi
+        tb_topic = node.declare_parameter("tb_topic", "/tb/camera/image_raw/compressed").value
         gui_dir = os.path.join(get_package_share_directory("battery_swap"), "gui")
 
         # mascot: one looping GIF per mood
@@ -238,9 +338,18 @@ class Dashboard(QWidget):
 
         self.stepper = Stepper()
 
-        # battery on the left, cameras on the right (blocks 3 and 4), stepper along the bottom
+        wrist_type, wrist_convert = camera_topic(wrist_topic, half_size=True)
+        tb_type, tb_convert = camera_topic(tb_topic, half_size=False)
+        self.wrist_view = CameraView("UR7e wrist \u00b7 RealSense", wrist_topic, wrist_convert)
+        self.tb_view = CameraView("TurtleBot \u00b7 Pi camera", tb_topic, tb_convert)
+        cameras = QHBoxLayout()
+        cameras.addWidget(self.wrist_view)
+        cameras.addWidget(self.tb_view)
+
+        # battery on the left, cameras on the right, stepper along the bottom
         grid = QGridLayout(self)
         grid.addWidget(battery_panel, 0, 0)
+        grid.addLayout(cameras, 0, 1)
         grid.setColumnStretch(1, 1)
         grid.addWidget(self.stepper, 1, 0, 1, 2)
         self.setWindowTitle("Battery Hot-Swap")
@@ -252,6 +361,9 @@ class Dashboard(QWidget):
         node.create_subscription(String, "swap_request", self.on_handshake, 10)
         node.create_subscription(String, "swap_status", self.on_handshake, 10)
         self.drain_client = node.create_client(Trigger, "drain_battery")
+        # sensor-data QoS: keep only the newest frame, never wait on an old one
+        node.create_subscription(wrist_type, wrist_topic, self.wrist_view.on_frame, qos_profile_sensor_data)
+        node.create_subscription(tb_type, tb_topic, self.tb_view.on_frame, qos_profile_sensor_data)
 
     def set_mascot(self, name):
         if name == self.current_mascot:
@@ -314,9 +426,14 @@ def main():
     window = Dashboard(node)
     window.show()
 
-    # Qt owns the main loop; this timer hands ROS a turn every 20 ms to run callbacks
+    # Qt owns the main loop; this timer hands ROS a turn every 20 ms. Each turn runs up to 10
+    # waiting callbacks, so two camera feeds plus the battery and handshake don't fall behind
+    def ros_turn():
+        for _ in range(10):
+            rclpy.spin_once(node, timeout_sec=0)
+
     ros_timer = QTimer()
-    ros_timer.timeout.connect(lambda: rclpy.spin_once(node, timeout_sec=0))
+    ros_timer.timeout.connect(ros_turn)
     ros_timer.start(20)
 
     try:
