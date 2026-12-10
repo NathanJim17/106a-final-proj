@@ -99,8 +99,8 @@ class MovingSwap(BatterySwapNode):
         # Grabbing the dead pack off the tray: keep following the slot this long after /toggle_gripper answers before
         # lifting (12/10: the arm sometimes went up before the fingers had closed)
         self.grab_settle = param('grab_settle', 0.75).value
-        # Putting the charged pack on the tray: let go this much higher than release_gap (12/10: it hit the tray)
-        self.tray_release_raise = param('tray_release_raise', 0.015).value
+        # Putting the charged pack on the tray: let go this much higher than release_gap (12/10: it hit the tray; 1.5 cm still pushed the TurtleBot, now 2 cm)
+        self.tray_release_raise = param('tray_release_raise', 0.02).value
         # ...and come down to it slowly: the height to aim for goes down at this speed (m/s), instead of jumping
         # straight to the release height (12/10: it came down fast and went lower than asked)
         self.place_descent_speed = param('place_descent_speed', 0.02).value
