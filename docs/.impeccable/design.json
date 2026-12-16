@@ -1,0 +1,8 @@
+{
+  "extensions": {
+    "shadows": { "print": "0 10px 24px -10px rgba(20,35,25,0.45), 0 2px 4px rgba(20,35,25,0.12)" },
+    "motion": { "ease-out": "cubic-bezier(0.16, 1, 0.3, 1)", "bot-drive": "900ms", "state-step": "1700ms", "reduced-motion": "static, SWAPPING lit" },
+    "breakpoints": { "split": "960px", "phone": "720px" },
+    "focus": "3px solid #1f4fa0, offset 3px"
+  }
+}

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 440" role="img" aria-labelledby="t">
+<title id="t">Pencil sketch of the UR7e arm with the Hand-E gripper and wrist camera holding a charged pack</title>
+<defs>
+  <pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#1f4fa0" stroke-width="1" opacity=".45"/></pattern>
+  <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+</defs>
+<g fill="none" stroke="#1f4fa0" stroke-linecap="round" stroke-linejoin="round">
+  <!-- ground -->
+  <line x1="20" y1="392" x2="260" y2="392" stroke-width="2"/>
+  <rect x="20" y="392" width="240" height="14" fill="url(#hatch)" stroke="none"/>
+  <!-- base + J1 axis -->
+  <rect x="70" y="340" width="70" height="52" rx="6" stroke-width="2.2"/>
+  <line x1="105" y1="250" x2="105" y2="404" stroke-width="1" stroke-dasharray="10 4 2 4" opacity=".7"/>
+  <!-- links: translucent body + center line -->
+  <g stroke-width="22" opacity=".16"><path d="M105 340 L105 300 L300 150 L440 230 L440 292"/></g>
+  <path d="M105 340 L105 300 L300 150 L440 230 L440 292" stroke-width="2.2"/>
+  <!-- joints -->
+  <circle cx="105" cy="300" r="20" stroke-width="2.2" fill="#e3ecdb"/><circle cx="105" cy="300" r="4" fill="#1f4fa0"/>
+  <circle cx="300" cy="150" r="18" stroke-width="2.2" fill="#e3ecdb"/><circle cx="300" cy="150" r="4" fill="#1f4fa0"/>
+  <circle cx="440" cy="230" r="15" stroke-width="2.2" fill="#e3ecdb"/><circle cx="440" cy="230" r="3.5" fill="#1f4fa0"/>
+  <rect x="428" y="250" width="24" height="22" rx="3" stroke-width="2" fill="#e3ecdb"/>
+  <line x1="440" y1="244" x2="440" y2="300" stroke-width="1" stroke-dasharray="8 3 2 3" opacity=".7"/>
+  <!-- gear marks on J2, J3 (dash-ring teeth) -->
+  <circle cx="105" cy="300" r="27" stroke-width="5" stroke-dasharray="3.2 3.2" opacity=".55"/>
+  <circle cx="300" cy="150" r="25" stroke-width="5" stroke-dasharray="3.2 3.2" opacity=".55"/>
+  <!-- wrist camera -->
+  <rect x="456" y="262" width="34" height="18" rx="3" stroke-width="2" fill="#e3ecdb"/>
+  <circle cx="481" cy="271" r="4" stroke-width="1.6"/>
+  <path d="M490 271 l40 30 M490 271 l40 -6" stroke-width="1" stroke-dasharray="4 4" opacity=".7"/>
+  <!-- gripper -->
+  <rect x="424" y="292" width="32" height="14" rx="2" stroke-width="2" fill="#e3ecdb"/>
+  <path d="M428 306 v34 M452 306 v34" stroke-width="4"/>
+  <!-- pack in the fingers -->
+  <rect x="431" y="318" width="18" height="30" rx="2" fill="#2fae66" stroke="#1a6b3e" stroke-width="1.6"/>
+  <!-- base_link frame triad -->
+  <g stroke-width="2.4">
+    <line x1="160" y1="380" x2="205" y2="380" stroke="#d8443c" marker-end="url(#ar)"/>
+    <line x1="160" y1="380" x2="160" y2="335" stroke="#2c62c9" marker-end="url(#ar)"/>
+    <circle cx="160" cy="380" r="5" stroke="#2fae66" fill="#e3ecdb"/><circle cx="160" cy="380" r="1.6" fill="#2fae66" stroke="none"/>
+  </g>
+  <!-- callout leaders -->
+  <path d="M300 128 L300 70 L340 70" stroke-width="1.2"/>
+  <path d="M486 262 L510 220" stroke-width="1.2"/>
+  <path d="M424 299 L370 330" stroke-width="1.2"/>
+</g>
+<g font-family="Barlow Condensed, Arial Narrow, sans-serif" font-weight="700" fill="#1f4fa0" font-size="19" letter-spacing=".04em">
+  <text x="344" y="76">UR7e · 6 DOF</text>
+  <text x="552" y="212" text-anchor="end">REALSENSE</text>
+  <text x="282" y="345">HAND-E + PACK</text>
+  <text x="150" y="430">BASE_LINK FRAME</text>
+  <text x="208" y="385" fill="#d8443c" font-size="16">x</text>
+  <text x="152" y="328" fill="#2c62c9" font-size="16">z</text>
+  <text x="72" y="276" font-size="15">J2</text><text x="322" y="132" font-size="15">J3</text><text x="456" y="226" font-size="15">J4</text>
+</g>
+</svg>
