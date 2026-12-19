@@ -787,9 +787,9 @@
     const x = li.offsetLeft + li.offsetWidth / 2 - bot.getBoundingClientRect().width / 2;
     bot.style.transform = `translateX(${Math.max(0, x)}px)`;
   };
+  /* With reduced motion the CSS drops the slide and fades, so the states just step. */
   const start = () => {
     clearInterval(timer);
-    if (still.matches) { show(4); return; }
     i = 0; show(i);
     timer = setInterval(() => { i = (i + 1) % items.length; show(i); }, 1700);
   };
