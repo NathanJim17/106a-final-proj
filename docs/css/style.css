@@ -199,7 +199,11 @@ td:first-child { font-weight: 600; }
 .stills li { max-width: none; background: var(--print); padding: 0.4rem 0.4rem 0.5rem; box-shadow: 0 8px 18px -10px rgba(20, 35, 25, 0.45), 0 1px 3px rgba(20, 35, 25, 0.12); }
 .stills img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; }
 .stills span { display: block; font-family: var(--draft); font-size: 0.95rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); padding-top: 0.4rem; }
-.build-photo { max-width: 26rem; }
+/* Hardware photos: one row, same height (cropped to 3:4) */
+.photo-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; align-items: start; margin: 1.5rem 0; }
+.photo-row .print { margin: 0; }
+.photo-row img { aspect-ratio: 3 / 4; object-fit: cover; }
+@media (max-width: 700px) { .photo-row { grid-template-columns: 1fr; } }
 .print.portrait { max-width: 22rem; justify-self: center; }
 .print.portrait video, .print.portrait img { max-height: 78vh; width: auto; margin-inline: auto; }
 
