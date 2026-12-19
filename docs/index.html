@@ -45,9 +45,9 @@
 
     <div class="cover-grid">
       <figure class="print tilt-l">
-        <img src="assets/img/sensing_tag_tracking.gif" width="640" height="404" alt="Sim: the UR7e lowers its wrist camera and follows the TurtleBot's ArUco tag as the TurtleBot drives toward the station">
-        <figcaption>Sim · the arm follows the TurtleBot's tag</figcaption>
-        <span class="callout c2" aria-hidden="true">arm locks onto the tag
+        <video src="assets/video/moving_swap_overhead_2x.mp4" poster="assets/img/moving_swap_overhead_poster.jpg" width="960" height="540" autoplay muted loop playsinline aria-label="Real robots: the TurtleBot drives down its lane, the UR7e follows it, puts the charged pack in and lifts the dead pack out, and the TurtleBot drives on without stopping"></video>
+        <figcaption>Real robots · moving swap (2× speed)</figcaption>
+        <span class="callout c2" aria-hidden="true">arm rides along with the tray
           <svg width="34" height="26" viewBox="0 0 34 26"><path d="M2 4 C14 2 26 6 30 22" fill="none" stroke="#1f4fa0" stroke-width="2"/><path d="M24 18 L30 23 L32 15" fill="none" stroke="#1f4fa0" stroke-width="2"/></svg></span>
         <span class="callout c1" aria-hidden="true">
           <svg width="34" height="22" viewBox="0 0 34 22"><path d="M32 18 C20 20 8 14 4 4" fill="none" stroke="#1f4fa0" stroke-width="2"/><path d="M2 11 L4 3 L11 7" fill="none" stroke="#1f4fa0" stroke-width="2"/></svg>
@@ -64,7 +64,6 @@
         </div>
       </div>
     </div>
-    <p class="todo">Swap the sim GIF on this print for a short loop of the real moving swap (phone clip).</p>
 
     <div class="lane" aria-label="The swap handshake between the TurtleBot and the arm">
       <svg class="bot" viewBox="0 0 48 42" aria-hidden="true">
@@ -322,7 +321,11 @@
         <figcaption>The plate, from our CAD · dead pack (red), charged pack (green)</figcaption>
       </figure>
     </div>
-    <p class="todo">Photos of the real hardware: the TurtleBot with the plate and tag, the rack, the arm with the gripper and wrist camera.</p>
+    <figure class="print tilt-l build-photo">
+      <img src="assets/img/build_plate_fitting.jpg" width="1400" height="1866" loading="lazy" alt="Two team members fitting the 3D-printed battery plate onto the TurtleBot">
+      <figcaption>Fitting the printed plate onto the TurtleBot</figcaption>
+    </figure>
+    <p class="todo">Photos of the rack, and of the arm with the gripper and wrist camera.</p>
 
     <h3>Software</h3>
     <p>Everything runs on ROS 2 Humble, the same code in our MuJoCo sim and on the real robots.</p>
@@ -408,9 +411,21 @@
       <figcaption>Real robots · moving swap, start to finish (<a href="https://www.youtube.com/watch?v=TeL2dlZTN6s&amp;t=2363s">39:23–40:51 on YouTube</a>)</figcaption>
     </figure>
     <div class="split">
-      <p class="todo slot">Video: a stop-and-swap on the real robots.</p>
-      <p class="todo slot">Photos of key moments: READY with the charged pack, the pack going in, the dead pack coming out.</p>
+      <figure class="print tilt-r portrait">
+        <video src="assets/video/moving_swap_closeup.mp4" poster="assets/img/moving_swap_closeup_poster.jpg" width="540" height="960" autoplay muted loop playsinline aria-label="Close up, following the moving TurtleBot: the gripper lowers the charged pack into the empty pocket, then picks the dead pack off the tray"></video>
+        <figcaption>Real robots · up close on the moving tray</figcaption>
+      </figure>
+      <div>
+        <h4>Key moments</h4>
+        <ol class="stills">
+          <li><img src="assets/img/key_charged_over_tray.jpg" width="720" height="1280" loading="lazy" alt="The gripper holds the charged pack over the moving tray"><span>Charged pack over the tray</span></li>
+          <li><img src="assets/img/key_charged_going_in.jpg" width="720" height="1280" loading="lazy" alt="The charged pack goes into the empty pocket"><span>Charged pack going in</span></li>
+          <li><img src="assets/img/key_gripper_on_dead.jpg" width="720" height="1280" loading="lazy" alt="The gripper comes down on the dead pack"><span>Gripper on the dead pack</span></li>
+          <li><img src="assets/img/key_dead_lifted_out.jpg" width="720" height="1280" loading="lazy" alt="The dead pack is lifted off the tray"><span>Dead pack lifted out</span></li>
+        </ol>
+      </div>
     </div>
+    <p class="todo slot">Video: a stop-and-swap on the real robots.</p>
   </div>
 </section>
 
@@ -505,6 +520,16 @@
 </footer>
 
 <script>
+/* Respect reduced motion: no autoplaying loops; show the controls instead. */
+(() => {
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const loops = document.querySelectorAll('video[autoplay]');
+  const apply = () => loops.forEach(v => {
+    v.autoplay = !still.matches; v.controls = still.matches;
+    if (still.matches) v.pause(); else v.play().catch(() => {});
+  });
+  apply(); still.addEventListener('change', apply);
+})();
 /* The handshake strip: ink each state in order while the TurtleBot glyph drives along the lane. */
 (() => {
   const lane = document.querySelector('.lane');
