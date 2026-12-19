@@ -102,7 +102,6 @@
           Mobile robots in warehouses and factories lose hours a day driving to chargers and waiting.
           We built a station that keeps a robot on its route instead: when the TurtleBot's battery runs low,
           it asks the station for a fresh pack, and a UR7e arm swaps the pack <strong>while the TurtleBot drives past</strong>.
-          A slower stop-and-swap mode, where the TurtleBot parks at the arm, works as well.
         </p>
 
         <h3>Why it's hard</h3>
@@ -240,7 +239,6 @@
 </svg>
           <figcaption>The TurtleBot · two pockets and one tag (sketch, not to scale)</figcaption>
         </figure>
-        <p class="todo">System diagram: TurtleBot, plate, tag, arm, wrist camera, rack, and the topics between them.</p>
       </div>
       <div>
         <h3>Design criteria</h3>
@@ -262,6 +260,121 @@
       </div>
     </div>
 
+    <figure class="drawing wide">
+<svg viewBox="0 0 900 540" role="img" aria-labelledby="sys-title">
+<title id="sys-title">System diagram: the UR7e arm with wrist camera and gripper swaps a battery pack on the moving TurtleBot, using the charging rack, while the TurtleBot and the station talk over /swap_request and /swap_status</title>
+<defs>
+  <marker id="sys-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+</defs>
+<g fill="none" stroke="#1f4fa0" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+  <!-- group boxes -->
+  <rect x="30" y="16" width="390" height="114" rx="8" stroke-dasharray="7 5"/>
+  <rect x="560" y="16" width="200" height="114" rx="8" stroke-dasharray="7 5"/>
+  <!-- TurtleBot side nodes -->
+  <rect x="40" y="50" width="140" height="60" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="290" y="50" width="126" height="60" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="574" y="50" width="172" height="60" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <!-- topic arrows -->
+  <line x1="180" y1="80" x2="290" y2="80" marker-end="url(#sys-arrow)"/>
+  <line x1="416" y1="72" x2="574" y2="72" marker-end="url(#sys-arrow)"/>
+  <line x1="574" y1="100" x2="416" y2="100" marker-end="url(#sys-arrow)"/>
+  <!-- arm control link -->
+  <path d="M660 130 L660 190 L564 190" stroke-dasharray="6 5" marker-end="url(#sys-arrow)"/>
+
+  <!-- ground -->
+  <line x1="30" y1="440" x2="880" y2="440" stroke-width="2"/>
+
+  <!-- TURTLEBOT: body, plate, wheels -->
+  <rect x="205" y="372" width="240" height="30" rx="5" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="215" y="350" width="220" height="22" rx="3" fill="#e3ecdb" stroke-width="2"/>
+  <circle cx="250" cy="420" r="20" fill="#e3ecdb" stroke-width="2"/><circle cx="250" cy="420" r="3" fill="#1f4fa0"/>
+  <circle cx="400" cy="420" r="20" fill="#e3ecdb" stroke-width="2"/><circle cx="400" cy="420" r="3" fill="#1f4fa0"/>
+  <!-- pocket walls -->
+  <path d="M256 350 v-12 M304 350 v-12 M346 350 v-12 M394 350 v-12" stroke-width="1.6"/>
+  <!-- dead pack -->
+  <rect x="262" y="312" width="36" height="38" rx="3" fill="#d8443c" stroke="#8c2620" stroke-width="1.6"/>
+  <!-- empty pocket -->
+  <rect x="352" y="332" width="36" height="18" rx="3" stroke-dasharray="4 3"/>
+  <!-- ArUco tag on a post -->
+  <line x1="414" y1="350" x2="414" y2="324" stroke-width="2.2"/>
+  <rect x="398" y="290" width="34" height="34" rx="2" fill="#ffffff" stroke-width="2"/>
+  <g fill="#1f2b23" stroke="none"><rect x="402" y="294" width="7" height="7"/><rect x="416" y="294" width="7" height="7"/><rect x="409" y="301" width="7" height="7"/><rect x="423" y="308" width="7" height="7"/><rect x="402" y="315" width="7" height="7"/><rect x="416" y="315" width="7" height="7"/></g>
+  <!-- tag leader -->
+  <path d="M432 308 L466 308" stroke-width="1.2"/>
+  <!-- motion arrow -->
+  <line x1="250" y1="462" x2="400" y2="462" stroke-width="2.4" marker-end="url(#sys-arrow)"/>
+
+  <!-- ARM: base, links, joints -->
+  <rect x="545" y="388" width="70" height="52" rx="6" stroke-width="2.2" fill="#e3ecdb"/>
+  <g stroke-width="20" opacity=".16"><path d="M580 388 L580 345 L545 190 L370 190 L370 262"/></g>
+  <path d="M580 388 L580 345 L545 190 L370 190 L370 262" stroke-width="2.2"/>
+  <circle cx="580" cy="345" r="18" fill="#e3ecdb" stroke-width="2.2"/><circle cx="580" cy="345" r="3.5" fill="#1f4fa0"/>
+  <circle cx="545" cy="190" r="15" fill="#e3ecdb" stroke-width="2.2"/><circle cx="545" cy="190" r="3.5" fill="#1f4fa0"/>
+  <circle cx="370" cy="190" r="12" fill="#e3ecdb" stroke-width="2.2"/><circle cx="370" cy="190" r="3" fill="#1f4fa0"/>
+  <!-- wrist camera and view cone -->
+  <rect x="372" y="222" width="38" height="18" rx="3" fill="#e3ecdb" stroke-width="2"/>
+  <circle cx="400" cy="231" r="4" stroke-width="1.6"/>
+  <path d="M404 240 L399 290 M404 240 L432 290" stroke-width="1" stroke-dasharray="4 4" opacity=".75"/>
+  <path d="M410 231 L440 231" stroke-width="1.2"/>
+  <!-- gripper (Hand-E) and the charged pack -->
+  <rect x="352" y="262" width="36" height="12" rx="2" fill="#e3ecdb" stroke-width="2"/>
+  <path d="M357 274 v46 M383 274 v46" stroke-width="4"/>
+  <rect x="361" y="288" width="18" height="32" rx="2" fill="#2fae66" stroke="#1a6b3e" stroke-width="1.6"/>
+  <path d="M370 322 L370 328" stroke-width="1.6" stroke-dasharray="2 3" marker-end="url(#sys-arrow)" stroke="#2fae66"/>
+
+  <!-- RACK -->
+  <rect x="690" y="400" width="190" height="40" rx="4" fill="#e3ecdb" stroke-width="2"/>
+  <path d="M714 400 v-8 M766 400 v-8 M804 400 v-8 M856 400 v-8" stroke-width="1.6"/>
+  <rect x="722" y="362" width="36" height="38" rx="3" fill="#2fae66" stroke="#1a6b3e" stroke-width="1.6"/>
+  <rect x="812" y="380" width="36" height="20" rx="3" stroke-dasharray="4 3"/>
+  <path d="M830 366 L830 376" stroke="#d8443c" stroke-width="1.8" stroke-dasharray="3 3" marker-end="url(#sys-arrow)"/>
+  <!-- legend swatches -->
+  <rect x="560" y="487" width="16" height="14" rx="2" fill="#2fae66" stroke="#1a6b3e" stroke-width="1.4"/>
+  <rect x="740" y="487" width="16" height="14" rx="2" fill="#d8443c" stroke="#8c2620" stroke-width="1.4"/>
+</g>
+
+<!-- labels: node names -->
+<g font-family="'Barlow Condensed', 'Arial Narrow', sans-serif" font-weight="700" fill="#1f4fa0" letter-spacing=".04em">
+  <g font-size="15">
+    <text x="42" y="36">TURTLEBOT SIDE</text>
+    <text x="572" y="36">STATION PC</text>
+    <text x="110" y="76" text-anchor="middle" font-size="13">VIRTUAL_BATTERY</text>
+    <text x="353" y="76" text-anchor="middle">AMR_DRIVER</text>
+    <text x="660" y="76" text-anchor="middle">STATION</text>
+    <text x="195" y="388" text-anchor="end">TURTLEBOT3</text>
+    <text x="195" y="405" text-anchor="end">BURGER</text>
+    <text x="195" y="366" text-anchor="end">3D-PRINTED PLATE</text>
+    <text x="472" y="313">ARUCO TAG 2</text>
+    <text x="446" y="236">WRIST CAMERA</text>
+    <text x="785" y="346" text-anchor="middle">CHARGING RACK</text>
+    <text x="740" y="462" text-anchor="middle">BAY 0</text>
+    <text x="830" y="462" text-anchor="middle">BAY 1</text>
+    <text x="670" y="176">ARM CONTROL</text>
+    <text x="325" y="484" text-anchor="middle">PASS AT 3.5 CM/S</text>
+  </g>
+  <g font-size="15">
+    <text x="380" y="160">UR7E ARM + HAND-E GRIPPER</text>
+    <text x="280" y="302" fill="#d8443c" text-anchor="middle">DEAD PACK</text>
+    <text x="582" y="499" fill="#1f2b23">CHARGED PACK</text>
+    <text x="762" y="499" fill="#1f2b23">DEAD PACK</text>
+  </g>
+  <text x="450" y="526" font-size="16" text-anchor="middle">HANDSHAKE: REQUEST → READY → ARRIVING → SWAPPING → CLEAR → DONE</text>
+</g>
+
+<!-- labels: code names and topics -->
+<g font-family="'JetBrains Mono', Consolas, monospace" font-weight="400" fill="#1f2b23" font-size="12">
+  <text x="110" y="96" text-anchor="middle">virtual_battery</text>
+  <text x="353" y="96" text-anchor="middle">amr_driver</text>
+  <text x="660" y="96" text-anchor="middle">battery_swap</text>
+  <text x="235" y="72" text-anchor="middle" font-size="12">/swap_battery</text>
+  <text x="495" y="64" text-anchor="middle" font-size="12">/swap_request</text>
+  <text x="495" y="92" text-anchor="middle" font-size="12">/swap_status</text>
+  <text x="325" y="500" text-anchor="middle">pass_speed 0.035</text>
+</g>
+</svg>
+      <figcaption>The system · the two robots and the messages between them</figcaption>
+    </figure>
+
     <h3>Design choices and trade-offs</h3>
     <div class="table-wrap">
       <table>
@@ -270,21 +383,30 @@
           <tr><td>One ArUco tag plus a measured tag-to-slot offset</td><td>Simple, robust detection; both slots follow from one pose</td><td>The offset has to be measured, and the tag has to stay in the camera's view</td></tr>
           <tr><td>Wrist camera, not a fixed one</td><td>Sees the tray up close, right where the gripper works</td><td>The view moves with the arm, so the arm must wait where it can see the tag</td></tr>
           <tr><td>Visual servoing with a feedforward for the moving swap</td><td>The arm keeps up with a moving tray and corrects for speed error and tag noise</td><td>Needs a slow, steady pass (3.5 cm/s) and a switch to the velocity controller</td></tr>
-          <tr><td>Stop-and-swap as a second mode</td><td>Plain MoveIt motions; the most reliable path</td><td>The TurtleBot has to stop</td></tr>
+          <tr><td>Robotiq Hand-E parallel gripper</td><td>Square dummy packs are easy to grip straight down, and the fingers fit between the pockets</td><td>The gripper only closes on a pack it is lined up with, so placement has to be within about 1 cm</td></tr>
+          <tr><td>Two-pocket plate, charged pack in first</td><td>The robot is never without a pack, and the arm never has to hold two at once</td><td>The plate is wider than the TurtleBot, and one pocket always sits empty</td></tr>
+          <tr><td>Pass speed of 3.5 cm/s</td><td>Slow enough for the wrist camera and the servo loop to keep the gripper over the slot</td><td>Slower than the TurtleBot's normal cruise; we tried 5, 4.5 and 4 cm/s first</td></tr>
           <tr><td>Dummy packs and a virtual battery</td><td>Lets us focus on the handoff, not the electronics</td><td>No real power transfer yet</td></tr>
         </tbody>
       </table>
     </div>
-    <p class="todo">Check this table with the team; add any missing choices (gripper, pocket shape, pass speed).</p>
 
     <h3>Robustness, durability and efficiency</h3>
     <p>
       A pass that doesn't work out (tag lost, tray out of reach, the robot went by unseen) isn't a failure:
       the arm rises, goes back to its watch point and tries again on the next pass. If the station reports FAILED,
       or says nothing after a pass, the TurtleBot's battery is still low, so it simply asks again.
-      Stop-and-swap stays available as a fallback when moving swaps aren't reliable enough.
     </p>
-    <p class="todo">Durability (printed plate, pocket tolerances) and efficiency (time per swap, time saved vs. charging).</p>
+    <p>
+      <strong>Durability.</strong> The plate and packs are 3D-printed, so the arm never forces a pack: it lets go only once the pack has held
+      within 1 cm of the slot for a quarter second, releases it 2 cm above the pocket, and backs up if the slot drifts 2 cm away while it lowers.
+      The rack is a spare battery plate laid flat on the table, so packs sit in the same pocket shape everywhere.
+    </p>
+    <p>
+      <strong>Efficiency.</strong> A TurtleBot3 Burger runs about 2.5 hours on a charge and takes about 2.5 hours to recharge
+      (<a href="https://emanual.robotis.com/docs/en/platform/turtlebot3/features/">ROBOTIS spec</a>), so plugging in keeps it off its route for as long as it drives.
+      With a swap it only slows down for one pass: the arm's part, from the charged pack over the tray to the dead pack lifted out, takes under 10 seconds.
+    </p>
   </div>
 </section>
 
@@ -325,7 +447,16 @@
       <img src="assets/img/build_plate_fitting.jpg" width="1400" height="1866" loading="lazy" alt="Two team members fitting the 3D-printed battery plate onto the TurtleBot">
       <figcaption>Fitting the printed plate onto the TurtleBot</figcaption>
     </figure>
-    <p class="todo">Photos of the rack, and of the arm with the gripper and wrist camera.</p>
+    <div class="split">
+      <figure class="print tilt-r portrait">
+        <img src="assets/img/hw_rack.jpg" width="720" height="1280" loading="lazy" alt="The charging rack: a spare battery plate taped flat to the table beside the arm's stand">
+        <figcaption>The rack · our first battery plate, flat on the table</figcaption>
+      </figure>
+      <figure class="print tilt-l portrait">
+        <img src="assets/img/hw_dead_into_rack.jpg" width="720" height="1280" loading="lazy" alt="The Hand-E gripper, with the wrist camera above it, lowers the dead pack into the rack">
+        <figcaption>Hand-E and wrist camera · dead pack going into the rack</figcaption>
+      </figure>
+    </div>
 
     <h3>Software</h3>
     <p>Everything runs on ROS 2 Humble, the same code in our MuJoCo sim and on the real robots.</p>
@@ -333,7 +464,7 @@
       <table>
         <thead><tr><th scope="col">Package</th><th scope="col">What it does</th></tr></thead>
         <tbody>
-          <tr><td><code>battery_swap</code></td><td>The station: stop-and-swap and moving swaps, visual servoing, IK, and the dashboard GUI</td></tr>
+          <tr><td><code>battery_swap</code></td><td>The station: the moving swap, visual servoing, IK, and the dashboard GUI</td></tr>
           <tr><td><code>amr</code></td><td>The TurtleBot: lane driving, the virtual battery, the swap handshake</td></tr>
           <tr><td><code>sorter_sim</code></td><td>MuJoCo sim of the arm, gripper and TurtleBot, with the lab's topic names</td></tr>
           <tr><td><code>planning</code> · <code>perception</code> · <code>ros2_aruco</code></td><td>MoveIt obstacles, camera detection, ArUco tag poses</td></tr>
@@ -355,27 +486,123 @@
       <li><code>battery_swap.launch.py</code> runs the whole swap on the real robots from one terminal: the RealSense, camera TF, MoveIt, the lab obstacles, the ArUco node, the station, the TurtleBot's nodes and the dashboard. <code>mode:=moving</code> for the moving swap.</li>
       <li><code>sim_swap.launch.py</code> runs the same swap in the MuJoCo sim.</li>
     </ul>
-    <p class="todo">Software diagram of the nodes and topics, and a screenshot of the dashboard GUI.</p>
+    <figure class="drawing wide">
+<svg viewBox="0 0 900 612" role="img" aria-labelledby="sw-title">
+<title id="sw-title">Software diagram of the ROS 2 nodes started by battery_swap.launch.py with mode:=moving: camera, camera TF, MoveIt, planning scene obstacles, ArUco node, station node, dashboard, UR controllers, and the TurtleBot's amr_driver and virtual_battery, with their topics, services and actions</title>
+<defs>
+  <marker id="sw-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+</defs>
+<g fill="none" stroke="#1f4fa0" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
+  <!-- group boxes -->
+  <rect x="10" y="24" width="594" height="544" rx="8" stroke-dasharray="7 5"/>
+  <rect x="724" y="24" width="170" height="400" rx="8" stroke-dasharray="7 5"/>
+
+  <!-- station PC nodes -->
+  <rect x="22" y="66" width="180" height="50" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="22" y="186" width="180" height="50" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="22" y="266" width="180" height="50" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="22" y="396" width="180" height="50" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="22" y="486" width="180" height="50" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="230" y="54" width="360" height="70" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="330" y="196" width="260" height="244" rx="6" fill="#e3ecdb" stroke-width="2.4"/>
+  <rect x="330" y="500" width="260" height="56" rx="6" fill="#e3ecdb" stroke-width="2"/>
+
+  <!-- turtlebot side nodes -->
+  <rect x="732" y="76" width="154" height="60" rx="6" stroke-width="2"/>
+  <rect x="732" y="196" width="154" height="72" rx="6" fill="#e3ecdb" stroke-width="2"/>
+  <rect x="732" y="330" width="154" height="60" rx="6" fill="#e3ecdb" stroke-width="2"/>
+
+  <!-- arrows: camera chain -->
+  <line x1="62" y1="116" x2="62" y2="186" marker-end="url(#sw-arrow)"/>
+  <line x1="202" y1="211" x2="330" y2="211" marker-end="url(#sw-arrow)"/>
+  <line x1="202" y1="291" x2="330" y2="291" marker-end="url(#sw-arrow)"/>
+  <!-- station <-> MoveIt -->
+  <line x1="330" y1="421" x2="202" y2="421" marker-end="url(#sw-arrow)" marker-start="url(#sw-arrow)"/>
+  <!-- obstacles -> MoveIt -->
+  <line x1="112" y1="486" x2="112" y2="446" marker-end="url(#sw-arrow)"/>
+  <!-- station -> controllers -->
+  <line x1="346" y1="196" x2="346" y2="124" marker-end="url(#sw-arrow)"/>
+  <line x1="570" y1="196" x2="570" y2="124" marker-end="url(#sw-arrow)"/>
+  <!-- station -> dashboard -->
+  <line x1="460" y1="440" x2="460" y2="500" marker-end="url(#sw-arrow)"/>
+  <!-- handshake with the TurtleBot nodes -->
+  <line x1="732" y1="212" x2="590" y2="212" marker-end="url(#sw-arrow)"/>
+  <line x1="590" y1="252" x2="732" y2="252" marker-end="url(#sw-arrow)"/>
+  <line x1="590" y1="360" x2="732" y2="360" marker-end="url(#sw-arrow)"/>
+  <line x1="770" y1="330" x2="770" y2="268" marker-end="url(#sw-arrow)"/>
+  <!-- TurtleBot base <-> amr_driver -->
+  <line x1="770" y1="136" x2="770" y2="196" marker-end="url(#sw-arrow)"/>
+  <line x1="850" y1="196" x2="850" y2="136" marker-end="url(#sw-arrow)"/>
+</g>
+
+<!-- node names -->
+<g font-family="'Barlow Condensed', 'Arial Narrow', sans-serif" font-weight="700" fill="#1f4fa0" letter-spacing=".04em">
+  <g font-size="17">
+    <text x="22" y="44">STATION PC</text>
+    <text x="734" y="44" font-size="15">TURTLEBOT SIDE</text>
+    <text x="112" y="88" text-anchor="middle">REALSENSE</text>
+    <text x="112" y="208" text-anchor="middle">ARUCO NODE</text>
+    <text x="112" y="288" text-anchor="middle">CAMERA TF</text>
+    <text x="112" y="418" text-anchor="middle">MOVEIT</text>
+    <text x="112" y="508" text-anchor="middle" font-size="15">PLANNING SCENE</text>
+    <text x="410" y="74" text-anchor="middle">UR CONTROLLERS</text>
+    <text x="460" y="228" text-anchor="middle">STATION</text>
+    <text x="460" y="522" text-anchor="middle">DASHBOARD GUI</text>
+    <text x="809" y="98" text-anchor="middle">ROBOT BASE</text>
+    <text x="809" y="218" text-anchor="middle" font-size="14">AMR_DRIVER</text>
+    <text x="809" y="352" text-anchor="middle" font-size="13">VIRTUAL_BATTERY</text>
+  </g>
+  <text x="460" y="340" font-size="15" text-anchor="middle">VISUAL SERVOING</text>
+  <text x="450" y="596" font-size="16" text-anchor="middle">HANDSHAKE: REQUEST → READY → ARRIVING → SWAPPING → CLEAR → DONE</text>
+</g>
+
+<!-- code names and topics -->
+<g font-family="'JetBrains Mono', Consolas, monospace" font-weight="400" fill="#1f2b23" font-size="12">
+  <text x="156" y="44" fill="#1f4fa0">mode:=moving</text>
+  <text x="112" y="106" text-anchor="middle">realsense2_camera</text>
+  <text x="112" y="226" text-anchor="middle">aruco_node</text>
+  <text x="112" y="306" text-anchor="middle">camera_tf</text>
+  <text x="112" y="436" text-anchor="middle">ur_moveit.launch.py</text>
+  <text x="112" y="526" text-anchor="middle" font-size="11.5">planning_scene_obstacles</text>
+  <text x="410" y="94" text-anchor="middle">scaled_joint_trajectory_controller</text>
+  <text x="410" y="112" text-anchor="middle">forward_velocity_controller</text>
+  <text x="460" y="248" text-anchor="middle">battery_swap</text>
+  <text x="460" y="540" text-anchor="middle">swap_gui</text>
+  <text x="809" y="116" text-anchor="middle">robot hardware</text>
+  <text x="809" y="236" text-anchor="middle">amr_driver</text>
+  <text x="809" y="370" text-anchor="middle">virtual_battery</text>
+
+  <text x="72" y="156">/camera/camera/color/image_raw</text>
+  <text x="266" y="203" text-anchor="middle">TF ar_marker_2</text>
+  <text x="266" y="283" text-anchor="middle">TF camera_link</text>
+  <text x="318" y="346" text-anchor="end">/compute_ik</text>
+  <text x="318" y="362" text-anchor="end">/plan_kinematic_path</text>
+  <text x="318" y="378" text-anchor="end">/compute_cartesian_path</text>
+  <text x="122" y="470">/apply_planning_scene</text>
+  <text x="354" y="146">follow_joint_trajectory</text>
+  <text x="562" y="166" text-anchor="end">/forward_velocity_controller</text>
+  <text x="562" y="181" text-anchor="end">/commands</text>
+  <text x="468" y="474">/pack_state</text>
+  <text x="663" y="204" text-anchor="middle">/swap_request</text>
+  <text x="663" y="244" text-anchor="middle">/swap_status</text>
+  <text x="663" y="352" text-anchor="middle">/swap_status</text>
+  <text x="778" y="304">/swap_battery</text>
+  <text x="778" y="162">/odom</text>
+  <text x="842" y="180" text-anchor="end">/cmd_vel</text>
+</g>
+</svg>
+      <figcaption>The software · the ROS 2 nodes our launch file starts for the moving swap</figcaption>
+    </figure>
 
     <h3>How the whole system works</h3>
     <ol class="ticks">
       <li><strong>Cruise.</strong> The TurtleBot shuttles back and forth along its lane.</li>
       <li><strong>Request.</strong> Its battery drops below the threshold; it keeps driving and asks for a swap.</li>
       <li><strong>Ready.</strong> The arm grabs a charged pack from the rack and answers.</li>
-      <li><strong>Arriving.</strong> On its next forward leg the TurtleBot drives through the station at 3.5 cm/s (or stops at the arm, in stop-and-swap mode).</li>
+      <li><strong>Arriving.</strong> On its next forward leg the TurtleBot slows to 3.5 cm/s and drives through the station.</li>
       <li><strong>Swapping.</strong> The wrist camera finds the tag; the arm follows the tray, puts the charged pack in the empty pocket, then lifts the dead pack out.</li>
       <li><strong>Done.</strong> The arm moves out of the way, the dead pack goes into the rack's empty bay, and the battery reads 100%.</li>
     </ol>
-    <div class="split">
-      <figure class="print tilt-l">
-        <img src="assets/img/sensing_tag_tracking.gif" width="640" height="404" loading="lazy" alt="Sim: the arm follows the TurtleBot's tag as it drives in">
-        <figcaption>Sim · tracking the tag on the way in</figcaption>
-      </figure>
-      <figure class="print tilt-r">
-        <img src="assets/img/actuation_stop_swap.gif" width="480" height="270" loading="lazy" alt="Sim: stop-and-swap, the charged pack goes in, then the dead pack goes to the rack">
-        <figcaption>Sim · stop-and-swap, charged in, dead out</figcaption>
-      </figure>
-    </div>
   </div>
 </section>
 
@@ -395,9 +622,12 @@
       <li><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" fill="none" stroke="#1f2b23" stroke-width="2.5"/><path d="M9 21 L17 29 L32 10" fill="none" stroke="#2fae66" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <div><strong>Moving swap</strong>The arm swaps both packs while the TurtleBot drives past at 3.5 cm/s.</div></li>
       <li><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="2" y="2" width="36" height="36" fill="none" stroke="#1f2b23" stroke-width="2.5"/><path d="M9 21 L17 29 L32 10" fill="none" stroke="#2fae66" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <div><strong>Stop-and-swap</strong>Also works end to end.</div></li>
+        <div><strong>Charged in first, dead out second</strong>The TurtleBot always carries a pack, and the dead one ends up in the rack's empty bay.</div></li>
     </ul>
-    <p class="todo">Numbers: success rate over N trials for each mode, time per swap, notable failures.</p>
+    <p>
+      In the demo below, the whole cycle, from the arm taking the charged pack off the rack to the dead pack back in the rack, takes about a minute and a half.
+      The swap itself, charged pack in and dead pack out, takes under 10 seconds of the TurtleBot's pass.
+    </p>
     <figure class="print tilt-l">
       <iframe
         width="560"
@@ -425,7 +655,6 @@
         </ol>
       </div>
     </div>
-    <p class="todo slot">Video: a stop-and-swap on the real robots.</p>
   </div>
 </section>
 
@@ -440,8 +669,19 @@
     </div>
 
     <h3>How well it met the criteria</h3>
-    <p>Both modes swap the pack end to end on the real robots, with the TurtleBot never leaving its route.</p>
-    <p class="todo">Go through the design criteria one by one.</p>
+    <p>The moving swap works end to end on the real robots: the TurtleBot keeps driving, and the arm puts the charged pack in and takes the dead one out on the way past.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Criterion</th><th scope="col">How it went</th></tr></thead>
+        <tbody>
+          <tr><td>Swap without the TurtleBot leaving its route or stopping</td><td>Met. The TurtleBot only slows to 3.5 cm/s through the station.</td></tr>
+          <tr><td>Find the slots from the robot's own marker</td><td>Met. One ArUco tag plus a measured offset gives both slots; the offsets and the wrist turn with the TurtleBot's heading read from the tag.</td></tr>
+          <tr><td>Never collide with the lab or the TurtleBot</td><td>Met in our runs. MoveIt plans around the table, wall, computer, camera mount and the TurtleBot's path, and the arm rises to a safe height before swinging between the rack and the lane.</td></tr>
+          <tr><td>Only work when asked</td><td>Met. Nothing moves until the TurtleBot sends its swap request.</td></tr>
+          <tr><td>Recover from a missed pass</td><td>Built in, and shown in our sim: the arm goes back to its watch point and tries again on the next pass, and the TurtleBot asks again if it never hears DONE.</td></tr>
+        </tbody>
+      </table>
+    </div>
 
     <div class="split">
       <div>
@@ -450,17 +690,21 @@
           <li>The UR's trajectory controller accepted the short servoing trajectories but never moved the arm, so the moving swap switches to the velocity controller while it servos and back afterward.</li>
           <li>Positions from the sim didn't carry over directly to the lab (the rack's spot was off the lab table's edge), so the lab positions were measured again.</li>
           <li>The tag has to stay in the wrist camera's view, which limits where the arm can wait and how it can turn.</li>
+          <li>The tag-to-slot offset took several rounds of measuring before the gripper landed in the pocket.</li>
+          <li>The TurtleBot doesn't drive perfectly straight, so we turn the wrist and the slot offsets with its heading as read from the tag.</li>
+          <li>Near the start of the track the arm was close to a singularity, so it now waits higher (flange 30 cm up) and comes down once it is tracking.</li>
+          <li>We started at 5 cm/s and slowed the pass to 3.5 cm/s before the arm kept up every time.</li>
         </ul>
-        <p class="todo">The team's other difficulties.</p>
       </div>
       <div>
         <h3>Flaws, hacks and next steps</h3>
         <ul class="ticks">
           <li>The packs are dummies and the battery is virtual; a real version would carry power through the pocket.</li>
           <li>The pass is slow (3.5 cm/s); faster passes need faster sensing and control.</li>
+          <li>Hacks: the tag-to-slot offset and the rack's bays are measured by hand, and the placement tolerances, release height and servo gains were tuned on the real robots.</li>
+          <li>The rack is a spare battery plate taped to the table.</li>
           <li>From our stretch goals: a camera classifier for pack states, wrist force sensing to confirm a pack is seated, an LED rack.</li>
         </ul>
-        <p class="todo">Any other hacks (hand-measured offsets, tuned constants).</p>
       </div>
     </div>
   </div>
@@ -480,7 +724,7 @@
         <thead><tr><th scope="col">Name</th><th scope="col">Bio</th><th scope="col">Major contributions</th></tr></thead>
         <tbody>
           <tr><td>Nicole Chu</td><td>3rd Year EECS Major</td><td>Pick and Place Debugging, System Bringup Commands, and Comic</td></tr>
-          <tr><td>Nathan Jimenez</td><td>4th Year BioE Major, EECS Minor</td><td><span class="todo">Contributions.</span></td></tr>
+          <tr><td>Nathan Jimenez</td><td>4th Year BioE Major, EECS Minor</td><td>Software Architecture, MuJoCo Sim, Moving-Swap Visual Servoing, and Website</td></tr>
           <tr><td>Anit Padalkar</td><td>4th Year MechE Major, EECS Minor</td><td>TurtleBot Plate, Charging Station, and CAD</td></tr>
           <tr><td>Aditya Pawar</td><td>4th Year EECS Major</td><td>Pick and Place Debugging, Integration Testing, and Calibration</td></tr>
         </tbody>
@@ -501,9 +745,8 @@
     <div class="table-wrap refs"><table>
       <tr><th scope="row">Code</th><td>Packages, launch files and the sim: <a href="https://github.com/NathanJim17/106a-final-proj">github.com/NathanJim17/106a-final-proj</a></td></tr>
       <tr><th scope="row">CAD</th><td><a href="https://cad.onshape.com/documents/40918dcfe2c18fa66c9a67a6/w/c4a34a4e36dd81bd2d78da71/e/22614d97a851e24f082c2109?renderMode=0&amp;uiState=6b24827ef86b392c66e8c8f6">Onshape model</a> · <a href="assets/cad/plate.stl" download>Plate (STL)</a> · <a href="assets/cad/battery.stl" download>Battery (STL)</a></td></tr>
-      <tr><th scope="row">Data sheets</th><td><span class="todo">UR7e, Hand-E, RealSense, TurtleBot3 Burger, C920.</span></td></tr>
-      <tr><th scope="row">Slides</th><td><span class="todo">Showcase deck link, if we make it public.</span></td></tr>
-      <tr><th scope="row">More media</th><td><span class="todo">Sim runs, failed passes, bloopers.</span></td></tr>
+      <tr><th scope="row">Data sheets</th><td><a href="https://www.universal-robots.com/products/ur7e/">UR7e</a> · <a href="https://robotiq.com/products/adaptive-grippers#Hand-E">Robotiq Hand-E</a> · <a href="https://www.realsenseai.com/products/">RealSense</a> · <a href="https://emanual.robotis.com/docs/en/platform/turtlebot3/features/">TurtleBot3 Burger</a> · <a href="https://www.logitech.com/en-us/shop/p/c920s-pro-hd-webcam">Logitech C920</a></td></tr>
+      <tr><th scope="row">Videos</th><td><a href="https://www.youtube.com/watch?v=TeL2dlZTN6s&amp;t=2363s">Live demo at the showcase (YouTube, 39:23)</a> · <a href="assets/video/moving_swap_overhead_2x.mp4">Moving swap from above (2×)</a> · <a href="assets/video/moving_swap_closeup.mp4">Close-up on the moving tray</a></td></tr>
     </table></div>
   </div>
 </section>

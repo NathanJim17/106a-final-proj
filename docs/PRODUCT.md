@@ -32,10 +32,11 @@ Hosted on GitHub Pages (repo NathanJim17/battery-hotswap, static HTML/CSS, no bu
 - Pack color meaning, used in slides, sim and GUI: green = charged, red = dead/low.
 
 ## Evidence on Hand
-- Sim GIFs: assets/img/sensing_tag_tracking.gif (arm follows the tag), assets/img/actuation_stop_swap.gif (stop-and-swap).
 - Sim still: assets/img/sim_scene.png. CAD renders: assets/img/plate.png, battery.png, plate_with_packs.png.
 - Mascot: assets/img/m_walk.gif (more in the code repo: m_low.gif, m_party.gif).
-- Some phone clips of the real robots exist (quality varies); not yet on the site. Proper hardware photos, bios, contributions and measured results are still missing: do not fabricate them.
+- Real robots (from the team's phone clips): assets/video/moving_swap_overhead_2x.mp4, moving_swap_closeup.mp4; stills key_*.jpg, hw_*.jpg, build_plate_fitting.jpg. Live demo on YouTube (TeL2dlZTN6s, 39:23).
+- Stop-and-swap is cut from the site (the team's call): show only the moving swap.
+- No trial counts or success rates were recorded: do not fabricate them. Timings on the site come from the videos.
 
 ## Product Principles
 1. Prove, don't claim: show the moving handoff happening before explaining it.

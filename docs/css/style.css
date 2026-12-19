@@ -201,7 +201,7 @@ td:first-child { font-weight: 600; }
 .stills span { display: block; font-family: var(--draft); font-size: 0.95rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); padding-top: 0.4rem; }
 .build-photo { max-width: 26rem; }
 .print.portrait { max-width: 22rem; justify-self: center; }
-.print.portrait video { max-height: 78vh; width: auto; margin-inline: auto; }
+.print.portrait video, .print.portrait img { max-height: 78vh; width: auto; margin-inline: auto; }
 
 /* ---------- Still-to-do notes (red pen) ---------- */
 .todo { border: 1.5px dashed var(--dead); background: rgba(255, 244, 196, 0.6); color: var(--dead-ink); padding: 0.6rem 0.9rem; margin: 1rem 0; font-size: 0.95rem; max-width: var(--measure); }
