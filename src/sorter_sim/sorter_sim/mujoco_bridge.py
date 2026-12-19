@@ -294,10 +294,13 @@ class MujocoBridge(Node):
         if times[0] > 0.0:
             with self.lock:
                 now = [float(self.data.qpos[i]) for i in self.qpos_idx]
+                # ...and the current joint speeds: the moving swap replaces its trajectory every 50 ms, and starting
+                # each one from a standstill held the arm to ~22% of the commanded speed (like ros2_control, keep going)
+                now_speed = [float(self.data.qvel[i]) for i in self.qvel_idx]
             times.insert(0, 0.0)
             targets.insert(0, now)
             if speeds is not None:
-                speeds.insert(0, [0.0] * len(JOINTS))
+                speeds.insert(0, now_speed)
         targets = np.array(targets) # shape: (num_points, 6)
         speeds = np.gradient(targets, times, axis=0) if speeds is None and len(times) > 1 else (
             np.zeros_like(targets) if speeds is None else np.array(speeds))
