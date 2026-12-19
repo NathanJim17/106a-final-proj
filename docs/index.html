@@ -641,7 +641,7 @@
         <div><strong>Charged in first, dead out second</strong>The TurtleBot always carries a pack, and the dead one ends up in the rack's empty bay.</div></li>
     </ul>
     <p>
-      In the demo below, the whole cycle, from the arm taking the charged pack off the rack to the dead pack back in the rack, takes about a minute and a half.
+      The live demo below runs about a minute and a half from start to finish.
       The swap itself, charged pack in and dead pack out, takes under 10 seconds of the TurtleBot's pass.
     </p>
     <figure class="print tilt-l">
@@ -692,7 +692,7 @@
         <tbody>
           <tr><td>Swap without the TurtleBot leaving its route or stopping</td><td>Met. The TurtleBot only slows to 3.5 cm/s through the station.</td></tr>
           <tr><td>Find the slots from the robot's own marker</td><td>Met. One ArUco tag plus a measured offset gives both slots; the offsets and the wrist turn with the TurtleBot's heading read from the tag.</td></tr>
-          <tr><td>Never collide with the lab or the TurtleBot</td><td>Met in our runs. MoveIt plans around the table, wall, computer, camera mount and the TurtleBot's path, and the arm rises to a safe height before swinging between the rack and the lane.</td></tr>
+          <tr><td>Never collide with the lab or the TurtleBot</td><td>Planned for. MoveIt plans around the table, wall, computer, camera mount and the TurtleBot's path, and the arm rises to a safe height before swinging between the rack and the lane.</td></tr>
           <tr><td>Only work when asked</td><td>Met. Nothing moves until the TurtleBot sends its swap request.</td></tr>
           <tr><td>Recover from a missed pass</td><td>Built in, and shown in our sim: the arm goes back to its watch point and tries again on the next pass, and the TurtleBot asks again if it never hears DONE.</td></tr>
         </tbody>
@@ -709,7 +709,7 @@
           <li>The tag-to-slot offset took several rounds of measuring before the gripper landed in the pocket.</li>
           <li>The TurtleBot doesn't drive perfectly straight, so we turn the wrist and the slot offsets with its heading as read from the tag.</li>
           <li>Near the start of the track the arm was close to a singularity, so it now waits higher (flange 30 cm up) and comes down once it is tracking.</li>
-          <li>We started at 5 cm/s and slowed the pass to 3.5 cm/s before the arm kept up every time.</li>
+          <li>We started at 5 cm/s and slowed the pass step by step to 3.5 cm/s so the arm could keep up with the tray.</li>
         </ul>
       </div>
       <div>

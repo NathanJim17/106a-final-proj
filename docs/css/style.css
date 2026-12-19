@@ -206,7 +206,7 @@ td:first-child { font-weight: 600; }
 .photo-row img { aspect-ratio: 3 / 4; object-fit: cover; }
 @media (max-width: 700px) { .photo-row { grid-template-columns: 1fr; } }
 .print.portrait { max-width: 22rem; justify-self: center; }
-.print.portrait video, .print.portrait img { max-height: 78vh; width: auto; margin-inline: auto; }
+.print.portrait video, .print.portrait img { max-height: 78vh; width: auto; max-width: 100%; margin-inline: auto; }
 
 /* ---------- Still-to-do notes (red pen) ---------- */
 .todo { border: 1.5px dashed var(--dead); background: rgba(255, 244, 196, 0.6); color: var(--dead-ink); padding: 0.6rem 0.9rem; margin: 1rem 0; font-size: 0.95rem; max-width: var(--measure); }
