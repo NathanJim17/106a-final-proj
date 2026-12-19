@@ -19,7 +19,7 @@ The handoff happens on a moving robot: the arm tracks the TurtleBot by one ArUco
 Hosted on GitHub Pages (repo NathanJim17/battery-hotswap, static HTML/CSS, no build step), linked from resumes and submitted to Gradescope. Code lives in the public repo NathanJim17/106a-final-proj (ROS 2 Humble packages battery_swap, amr, sorter_sim, planning, perception, ros2_aruco). A MuJoCo sim mirrors the lab setup.
 
 ## Capabilities and Constraints
-- Hardware: UR7e, Robotiq Hand-E gripper, wrist Intel RealSense, TurtleBot3 Burger with a Logitech C920, 3D-printed two-pocket battery plate (133 x 150.5 mm), 3D-printed dummy packs (101.6 x 31.75 x 31.75 mm), charging rack, ArUco tag DICT_5X5_250 id 2.
+- Hardware: UR7e, Robotiq Hand-E gripper, wrist Intel RealSense, TurtleBot3 Burger with its own Intel RealSense, 3D-printed two-pocket battery plate (133 x 150.5 mm), 3D-printed dummy packs (101.6 x 31.75 x 31.75 mm), charging rack, ArUco tag DICT_5X5_250 id 2.
 - Handshake states: REQUEST, READY, ARRIVING, SWAPPING, CLEAR, DONE (plus STOPPED in stop mode, FAILED on a miss).
 - Packs are dummies and the battery is virtual (drains with time and distance, refills on DONE).
 - Confirmed results: the full pipeline works end to end on the real robots; moving mode swaps both packs while the TurtleBot drives past at 3.5 cm/s; stop-and-swap also works.

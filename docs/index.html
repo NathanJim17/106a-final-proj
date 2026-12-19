@@ -429,7 +429,7 @@
             <tr><td>Robotiq Hand-E gripper</td><td>Grips the packs</td></tr>
             <tr><td>Intel RealSense (wrist)</td><td>Sees the ArUco tag on the TurtleBot</td></tr>
             <tr><td>TurtleBot3 Burger</td><td>The mobile robot whose pack gets swapped</td></tr>
-            <tr><td>Logitech C920 webcam</td><td>The TurtleBot's own view, shown in our dashboard</td></tr>
+            <tr><td>Intel RealSense (on the TurtleBot)</td><td>The TurtleBot's own view, shown in our dashboard</td></tr>
             <tr><td>3D-printed battery plate</td><td>Two pockets, 133 × 150.5 mm</td></tr>
             <tr><td>3D-printed dummy packs</td><td>101.6 × 31.75 × 31.75 mm</td></tr>
             <tr><td>Charging rack</td><td>Holds the charged pack, takes the dead one</td></tr>
@@ -593,6 +593,23 @@
       <figcaption>The software · the ROS 2 nodes our launch file starts for the moving swap</figcaption>
     </figure>
 
+    <h4>The dashboard</h4>
+    <p>
+      A PyQt dashboard follows the whole swap: the TurtleBot's battery (with Apple, our mascot), the seven handshake steps as they happen,
+      where every pack is (rack, gripper, plate), and both camera feeds. Its Drain button calls <code>/drain_battery</code> to start a swap on demand.
+      We didn't capture it in the lab, so these shots are the same dashboard running against our sim, with the sim's wrist and TurtleBot cameras feeding its panels.
+    </p>
+    <div class="split">
+      <figure class="print tilt-l">
+        <img src="assets/img/dash_cruising.jpg" width="1280" height="720" loading="lazy" alt="Dashboard: battery at 80 percent, Apple cruising, the wrist camera looking down at the TurtleBot's tag, the charged pack in the rack">
+        <figcaption>Sim · cruising at 80%, charged pack waiting in the rack</figcaption>
+      </figure>
+      <figure class="print tilt-r">
+        <img src="assets/img/dash_swapping.jpg" width="1280" height="720" loading="lazy" alt="Dashboard: request, ready and arriving checked off, swapping lit, the gripper holding the charged pack over the moving tray">
+        <figcaption>Sim · swapping, charged pack in the gripper over the tray</figcaption>
+      </figure>
+    </div>
+
     <h3>How the whole system works</h3>
     <ol class="ticks">
       <li><strong>Cruise.</strong> The TurtleBot shuttles back and forth along its lane.</li>
@@ -748,7 +765,7 @@
     <div class="table-wrap refs"><table>
       <tr><th scope="row">Code</th><td>Packages, launch files and the sim: <a href="https://github.com/NathanJim17/106a-final-proj">github.com/NathanJim17/106a-final-proj</a></td></tr>
       <tr><th scope="row">CAD</th><td><a href="https://cad.onshape.com/documents/40918dcfe2c18fa66c9a67a6/w/c4a34a4e36dd81bd2d78da71/e/22614d97a851e24f082c2109?renderMode=0&amp;uiState=6b24827ef86b392c66e8c8f6">Onshape model</a> · <a href="assets/cad/plate.stl" download>Plate (STL)</a> · <a href="assets/cad/battery.stl" download>Battery (STL)</a></td></tr>
-      <tr><th scope="row">Data sheets</th><td><a href="https://www.universal-robots.com/products/ur7e/">UR7e</a> · <a href="https://robotiq.com/products/adaptive-grippers#Hand-E">Robotiq Hand-E</a> · <a href="https://www.realsenseai.com/products/">RealSense</a> · <a href="https://emanual.robotis.com/docs/en/platform/turtlebot3/features/">TurtleBot3 Burger</a> · <a href="https://www.logitech.com/en-us/shop/p/c920s-pro-hd-webcam">Logitech C920</a></td></tr>
+      <tr><th scope="row">Data sheets</th><td><a href="https://www.universal-robots.com/products/ur7e/">UR7e</a> · <a href="https://robotiq.com/products/adaptive-grippers#Hand-E">Robotiq Hand-E</a> · <a href="https://www.realsenseai.com/products/">RealSense</a> · <a href="https://emanual.robotis.com/docs/en/platform/turtlebot3/features/">TurtleBot3 Burger</a></td></tr>
       <tr><th scope="row">Videos</th><td><a href="https://www.youtube.com/watch?v=TeL2dlZTN6s&amp;t=2363s">Live demo at the showcase (YouTube, 39:23)</a> · <a href="assets/video/moving_swap_overhead_2x.mp4">Moving swap from above (2×)</a> · <a href="assets/video/moving_swap_closeup.mp4">Close-up on the moving tray</a></td></tr>
     </table></div>
   </div>
