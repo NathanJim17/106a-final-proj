@@ -54,7 +54,7 @@ The packs are dummy blocks reset by hand: the point is the moving handoff, not t
 | Package | What it is |
 |---|---|
 | [`amr`](src/amr/README.md) | TurtleBot side: lane driving, the virtual battery, the swap handshake |
-| [`battery_swap`](src/battery_swap/README.md) | Arm side: the swap station (two-slot and moving swaps) |
+| `battery_swap` | Arm side: the swap station (two-slot and moving swaps) |
 | [`sorter_sim`](src/sorter_sim/README.md) | MuJoCo sim of the arm, gripper and TurtleBot, with the lab's topic names |
 | `planning`, `perception`, `ros2_aruco` | Team packages: MoveIt obstacles, camera block detection, ArUco tags |
 
